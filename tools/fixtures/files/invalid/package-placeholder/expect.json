@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "template/placeholder",
+      "path": "/upstream/summary",
+      "message_contains": "__SUMMARY__"
+    }
+  ],
+  "warnings": []
+}

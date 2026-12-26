@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/minimum",
+      "path": "/runtimes/python-3.13/abi_generation"
+    }
+  ],
+  "warnings": []
+}

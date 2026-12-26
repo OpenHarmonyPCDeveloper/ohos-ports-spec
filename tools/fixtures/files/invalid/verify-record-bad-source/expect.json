@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/enum",
+      "path": "/installed/0/source"
+    }
+  ],
+  "warnings": []
+}

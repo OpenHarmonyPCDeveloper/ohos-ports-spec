@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "script/hardcoded-path",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json"
+    },
+    {
+      "code": "script/hardcoded-path",
+      "file": "packages/s/starlamp-fft/0.4.1/port.json"
+    }
+  ],
+  "warnings": []
+}

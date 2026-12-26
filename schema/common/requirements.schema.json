@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "依赖声明",
+  "description": "port.json 的 requirements 字段。三项都是字符串数组，都可以为空；每一项的写法由生态扩展定义。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "build",
+    "host",
+    "run"
+  ],
+  "properties": {
+    "build": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "构建时需要的包。"
+    },
+    "host": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "编译链接时需要的原生库或工具。"
+    },
+    "run": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "运行时依赖。"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "when/syntax",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/test/known_failures/0/when"
+    }
+  ],
+  "warnings": []
+}

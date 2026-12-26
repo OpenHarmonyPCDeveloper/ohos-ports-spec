@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "taxonomy/snapshot-version",
+      "path": "/metadata_snapshot/taxonomy_version"
+    }
+  ],
+  "warnings": []
+}

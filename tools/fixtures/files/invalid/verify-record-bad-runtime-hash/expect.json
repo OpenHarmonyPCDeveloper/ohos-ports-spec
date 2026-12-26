@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/runtime/artifact_sha256"
+    }
+  ],
+  "warnings": []
+}

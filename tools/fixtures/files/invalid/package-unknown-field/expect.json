@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/additionalProperties",
+      "path": "/note",
+      "message_contains": "notes"
+    }
+  ],
+  "warnings": []
+}

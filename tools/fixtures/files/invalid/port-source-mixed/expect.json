@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/oneOf",
+      "path": "/source"
+    }
+  ],
+  "warnings": []
+}

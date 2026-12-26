@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "补丁清单",
+  "description": "port.json 的 patches 字段：一个数组，每一项登记一个补丁文件。补丁文件放在版本目录的 patches/ 下，是 unified diff，用 -p1 应用。",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/entry"
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256",
+        "origin",
+        "forwarded",
+        "applied_upstream",
+        "bug",
+        "description"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^patches/[0-9]{4}-[A-Za-z0-9][A-Za-z0-9._-]*\\.patch$",
+          "description": "补丁文件的路径，相对版本目录。文件名是 NNNN-<名称>.patch，从 0001 开始连续编号。"
+        },
+        "sha256": {
+          "description": "补丁文件的 sha256。",
+          "$ref": "basics.schema.json#/$defs/sha256"
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "downstream",
+            "upstream-cherry-pick",
+            "backport",
+            "vendor",
+            "unknown"
+          ],
+          "description": "补丁的来源：downstream 是适配仓库自己写的；upstream-cherry-pick 是从上游挑来的提交；backport 是为旧版本回移的上游修复；vendor 来自第三方；unknown 不清楚，只允许出现在写了 migration 的迁移条目里。"
+        },
+        "forwarded": {
+          "description": "是否已经提交给上游：no 没有提交；not-needed 不需要提交；unknown 不清楚，只允许出现在写了 migration 的迁移条目里；其他取值是上游 Pull Request 的地址。",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "no",
+                "not-needed",
+                "unknown"
+              ]
+            },
+            {
+              "$ref": "basics.schema.json#/$defs/url"
+            }
+          ]
+        },
+        "applied_upstream": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "上游从哪个版本开始包含这个补丁；上游还没有包含时为 null。"
+        },
+        "bug": {
+          "description": "这个补丁所修复的问题单的地址，可以是上游的，也可以是适配仓库自己的；没有时为 null。它回答的是“这个补丁解决什么问题”，和 forwarded（补丁有没有提交给上游）不是一回事。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "basics.schema.json#/$defs/url"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "补丁做了什么、为什么需要。"
+        },
+        "when": {
+          "description": "适用条件；只在条件成立的运行时上应用这个补丁。",
+          "$ref": "basics.schema.json#/$defs/when"
+        }
+      }
+    }
+  }
+}

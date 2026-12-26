@@ -1,0 +1,15 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/missing",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/patches/1/file"
+    },
+    {
+      "code": "patch/unregistered",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json"
+    }
+  ],
+  "warnings": []
+}

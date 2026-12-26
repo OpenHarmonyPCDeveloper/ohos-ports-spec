@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "provenance/secret-like-key",
+      "path": "/provenance/build_parameters/UPLOAD_TOKEN"
+    }
+  ],
+  "warnings": []
+}

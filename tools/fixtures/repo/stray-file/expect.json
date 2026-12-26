@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "dir/stray-file",
+      "file": "packages/README.md"
+    }
+  ],
+  "warnings": []
+}

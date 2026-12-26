@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "测试声明",
+  "description": "port.json 和 compat.json 的 test 字段：怎样测试一个包。commands 里的命令在装好包的隔离环境里执行，工作目录是版本目录。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "commands"
+  ],
+  "if": {
+    "x-condition": "commands 为空数组时 script 必填",
+    "properties": {
+      "commands": {
+        "maxItems": 0
+      }
+    },
+    "required": [
+      "commands"
+    ]
+  },
+  "then": {
+    "required": [
+      "script"
+    ]
+  },
+  "properties": {
+    "commands": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "x-condition": "字符串形式",
+            "type": "string",
+            "minLength": 1,
+            "description": "一条 shell 命令。"
+          },
+          {
+            "x-condition": "对象形式",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run"
+            ],
+            "properties": {
+              "run": {
+                "type": "string",
+                "minLength": 1,
+                "description": "一条 shell 命令。"
+              },
+              "when": {
+                "description": "适用条件；只在条件成立的运行时上执行这条命令。",
+                "$ref": "basics.schema.json#/$defs/when"
+              }
+            }
+          }
+        ]
+      },
+      "description": "测试命令，按顺序执行。每项是一条命令字符串，或者是含 run 和 when 的对象。"
+    },
+    "script": {
+      "type": "string",
+      "pattern": "^tests/(?![./])(?!.*(?:^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$",
+      "description": "版本目录内测试脚本的路径，必须在 tests/ 下。"
+    },
+    "requires": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "跑测试前额外安装的包。写法由生态扩展定义。"
+    },
+    "timeout_sec": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 600,
+      "description": "测试的超时时间，单位秒。省略时是 600。"
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "跑测试时设置的环境变量，值都是字符串。"
+    },
+    "known_failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "test",
+          "reason",
+          "upstream_issue"
+        ],
+        "properties": {
+          "test": {
+            "type": "string",
+            "minLength": 1,
+            "description": "测试名，例如模块路径加类名加方法名。"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "为什么已知会失败。"
+          },
+          "upstream_issue": {
+            "description": "上游问题单的地址；没有时为 null。",
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "basics.schema.json#/$defs/url"
+              }
+            ]
+          },
+          "when": {
+            "description": "适用条件；只在条件成立的运行时上算作已知失败。",
+            "$ref": "basics.schema.json#/$defs/when"
+          }
+        }
+      },
+      "description": "已知会失败的测试。命中这里的失败不影响测试结论。"
+    }
+  }
+}

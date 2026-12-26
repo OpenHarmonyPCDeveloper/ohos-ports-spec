@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "taxonomy/topic",
+      "path": "/topics/0"
+    }
+  ],
+  "warnings": []
+}

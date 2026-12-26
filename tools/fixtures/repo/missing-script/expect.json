@@ -1,0 +1,16 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "script/missing",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/test/script"
+    },
+    {
+      "code": "script/missing",
+      "file": "packages/s/starlamp-fft/0.4.1/port.json",
+      "path": "/ecosystem/cross_file"
+    }
+  ],
+  "warnings": []
+}

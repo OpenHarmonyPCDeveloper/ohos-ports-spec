@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "verify-record",
+  "description": "验证记录（kind = verify-record）。由验证程序生成，每次验证一份，不手工编写。record_id 的拼接规则见 docs/流程规则.md。",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common"
+    },
+    {
+      "description": "生态扩展部分的额外约束。identity.ecosystem 是 python 时，引用 schema/ecosystems/python.schema.json 的 $defs.verify_record_file；增加生态时在这里追加 if/then。",
+      "if": {
+        "x-condition": "identity.ecosystem 为 python 时",
+        "properties": {
+          "identity": {
+            "required": [
+              "ecosystem"
+            ],
+            "properties": {
+              "ecosystem": {
+                "const": "python"
+              }
+            }
+          }
+        },
+        "required": [
+          "identity"
+        ]
+      },
+      "then": {
+        "$ref": "ecosystems/python.schema.json#/$defs/verify_record_file"
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "record_id",
+        "identity",
+        "runtime",
+        "installed",
+        "test",
+        "provenance",
+        "result"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1,
+          "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+        },
+        "kind": {
+          "type": "string",
+          "const": "verify-record",
+          "description": "文件种类，固定是 verify-record。"
+        },
+        "record_id": {
+          "description": "记录编号：把记录种类（kind 的值 verify-record）和 identity 里的 ecosystem、name、version、runtime 共五项，按这个顺序拼接后计算 sha256，写成小写的十六进制。相同的输入得到相同的编号。写法见 docs/流程规则.md。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "runtime": {
+          "description": "验证所用运行时的信息，取自验证时的运行时登记文件。",
+          "$ref": "common/basics.schema.json#/$defs/runtime-info"
+        },
+        "installed": {
+          "type": "array",
+          "minItems": 1,
+          "description": "验证时安装的制品，至少一项。",
+          "items": {
+            "$ref": "#/$defs/installed"
+          }
+        },
+        "test": {
+          "$ref": "common/basics.schema.json#/$defs/test-result"
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "result": {
+          "$ref": "#/$defs/result"
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ecosystem",
+        "name",
+        "version",
+        "runtime"
+      ],
+      "description": "这条记录标识的是哪一次验证。record_id 由文件的 kind 和这里的字段算出。",
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "生态名，例如 python。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "规范化包名。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "上游版本，与 compat.json 的 version 相同。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "runtime": {
+          "description": "所用运行时的键，与下面 runtime 对象的 key 相同。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "$ref": "common/basics.schema.json#/$defs/key",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        }
+      }
+    },
+    "installed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filename",
+        "sha256",
+        "source",
+        "built_from_source"
+      ],
+      "properties": {
+        "filename": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+*-]*$",
+          "description": "安装的制品文件名。"
+        },
+        "sha256": {
+          "description": "制品的 sha256。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "official",
+            "mirror",
+            "adapted"
+          ],
+          "description": "制品的来源：official 官方源；mirror 镜像；adapted 适配源。"
+        },
+        "built_from_source": {
+          "type": "boolean",
+          "description": "是否是从源码包构建后安装的；直接安装预构建的制品时是 false。"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "commit",
+        "path",
+        "compat_sha256",
+        "runner",
+        "workflow_run",
+        "started_at",
+        "finished_at"
+      ],
+      "description": "这次验证用了什么。",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "配方所在的仓库，写成“所有者/仓库”的形式。"
+        },
+        "commit": {
+          "description": "验证时配方仓库的提交号。",
+          "$ref": "common/basics.schema.json#/$defs/commit"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "配方（compat.json）在仓库里的路径。"
+        },
+        "compat_sha256": {
+          "description": "验证用的 compat.json 的 sha256。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        },
+        "runner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "执行验证的机器（runner）的名字。"
+        },
+        "workflow_run": {
+          "$ref": "common/basics.schema.json#/$defs/workflow-run"
+        },
+        "started_at": {
+          "description": "验证开始的时间。",
+          "$ref": "common/basics.schema.json#/$defs/date-time"
+        },
+        "finished_at": {
+          "description": "验证结束的时间。",
+          "$ref": "common/basics.schema.json#/$defs/date-time"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "log_url",
+        "failure"
+      ],
+      "description": "验证的结果。",
+      "if": {
+        "x-condition": "verdict 为 fail 时 failure 必填",
+        "properties": {
+          "verdict": {
+            "const": "fail"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "required": [
+          "failure"
+        ],
+        "properties": {
+          "failure": {
+            "type": "object"
+          }
+        }
+      },
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail"
+          ],
+          "description": "验证结论：pass 通过；fail 没有通过。"
+        },
+        "log_url": {
+          "description": "验证日志的地址；没有日志时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common/basics.schema.json#/$defs/url"
+            }
+          ]
+        },
+        "failure": {
+          "description": "失败信息；没有失败时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common/basics.schema.json#/$defs/failure"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

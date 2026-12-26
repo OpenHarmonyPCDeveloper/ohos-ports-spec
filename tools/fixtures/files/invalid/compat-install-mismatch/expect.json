@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "compat/install-mismatch",
+      "path": "/source/artifacts/0/filename"
+    }
+  ],
+  "warnings": []
+}

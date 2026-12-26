@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/hash",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/patches/0/sha256"
+    }
+  ],
+  "warnings": []
+}

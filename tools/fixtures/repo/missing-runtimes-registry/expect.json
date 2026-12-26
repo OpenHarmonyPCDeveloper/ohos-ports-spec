@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "matrix/no-registry",
+      "file": "packages/s/starlamp-fft/0.4.1/port.json"
+    }
+  ]
+}

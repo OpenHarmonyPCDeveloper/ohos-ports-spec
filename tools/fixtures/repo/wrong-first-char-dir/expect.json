@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "dir/first-char",
+      "file": "packages/moonkite-fib"
+    }
+  ],
+  "warnings": []
+}

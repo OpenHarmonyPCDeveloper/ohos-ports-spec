@@ -1,0 +1,21 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "name/mismatch",
+      "file": "packages/m/moonkite-fib/package.json",
+      "path": "/name"
+    },
+    {
+      "code": "name/mismatch",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/name"
+    },
+    {
+      "code": "name/mismatch",
+      "file": "packages/m/moonkite-fib/1.1.0/compat.json",
+      "path": "/name"
+    }
+  ],
+  "warnings": []
+}

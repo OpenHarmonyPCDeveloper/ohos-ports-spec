@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/metadata_snapshot",
+      "message_contains": "taxonomy_version"
+    }
+  ],
+  "warnings": []
+}

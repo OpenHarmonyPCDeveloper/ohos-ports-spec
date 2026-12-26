@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/unevaluatedProperties",
+      "path": "/runtimes/python-3.12/linkages",
+      "message_contains": "linkage"
+    }
+  ],
+  "warnings": []
+}

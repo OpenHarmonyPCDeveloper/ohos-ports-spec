@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/anyOf",
+      "path": "/ecosystem/config_settings/--build-option"
+    }
+  ],
+  "warnings": []
+}

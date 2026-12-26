@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "kind": "port",
+  "name": "moonkite-fib",
+  "version": "1.2.0",
+  "requires_runtime": ">=3.9",
+  "platform_tag": "ohos_aarch64",
+  "retag_from": "Linux_AArch64",
+  "provides": [
+    "moonkite_fib"
+  ],
+  "source": {
+    "type": "sdist",
+    "url": "https://example.invalid/files/moonkite_fib-1.2.0.tar.gz",
+    "sha256": "d42e4a9bf20c8d02089f007f187f5dd2bfda59b32a8885fba225f9ff3dc9ba2a"
+  },
+  "release_date": "2026-11-03",
+  "patches": [],
+  "requirements": {
+    "build": [
+      "setuptools>=64",
+      "wheel"
+    ],
+    "host": [],
+    "run": []
+  },
+  "test": {
+    "commands": [
+      "python -m pytest tests -q"
+    ],
+    "requires": [
+      "pytest>=7"
+    ],
+    "timeout_sec": 300,
+    "env": {
+      "MOONKITE_STRICT": "1"
+    },
+    "known_failures": []
+  },
+  "notes": "1.2.0 起带有 C 扩展，需要适配。示例里的运行时版本、标签和地址只是示意，以各生态仓库的登记为准。",
+  "ecosystem": {
+    "name": "python",
+    "backend": "setuptools",
+    "config_settings": {
+      "--build-option": [
+        "--parallel"
+      ]
+    },
+    "env": {
+      "MOONKITE_MAX_TERMS": "256"
+    },
+    "env_overrides": [],
+    "abi": "cp"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/unknown-origin",
+      "path": "/patches/0/origin"
+    }
+  ],
+  "warnings": []
+}

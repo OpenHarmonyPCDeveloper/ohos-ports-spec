@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/maintainers/0",
+      "message_contains": "account"
+    }
+  ],
+  "warnings": []
+}

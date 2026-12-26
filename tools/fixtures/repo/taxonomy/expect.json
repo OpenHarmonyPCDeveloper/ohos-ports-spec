@@ -1,0 +1,16 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "taxonomy/facet",
+      "file": "packages/m/moonkite-fib/package.json",
+      "path": "/role/0"
+    },
+    {
+      "code": "taxonomy/topic",
+      "file": "packages/m/moonkite-fib/package.json",
+      "path": "/topics/0"
+    }
+  ],
+  "warnings": []
+}

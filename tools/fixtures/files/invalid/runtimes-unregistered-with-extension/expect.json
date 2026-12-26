@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "ecosystem/unknown",
+      "path": "/ecosystem"
+    },
+    {
+      "code": "schema/unevaluatedProperties",
+      "path": "/runtimes/python-3.12/linkage"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compat.json",
+  "description": "验证过无需适配的包（kind = compat）。放在 packages/<首字符>/<包名>/<版本>/compat.json，由适配仓库的维护者编写。同一个版本目录里 port.json 和 compat.json 必有其一，而且只有一个。",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common"
+    },
+    {
+      "description": "生态扩展部分的额外约束。ecosystem.name 是 python 时，引用 schema/ecosystems/python.schema.json 的 $defs.compat_file；增加生态时在这里追加 if/then。",
+      "if": {
+        "x-condition": "ecosystem.name 为 python 时",
+        "properties": {
+          "ecosystem": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "python"
+              }
+            }
+          }
+        },
+        "required": [
+          "ecosystem"
+        ]
+      },
+      "then": {
+        "$ref": "ecosystems/python.schema.json#/$defs/compat_file"
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "name",
+        "version",
+        "provides",
+        "source",
+        "test",
+        "ecosystem"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1,
+          "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+        },
+        "kind": {
+          "type": "string",
+          "const": "compat",
+          "description": "文件种类，固定是 compat。"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+          "description": "规范化包名，与包目录名一致。"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+!-]*$",
+          "description": "上游发布的版本号，与版本目录名一致（Python 含 ! 的版本在目录名里把 ! 换成 _）。"
+        },
+        "requires_runtime": {
+          "type": "string",
+          "minLength": 1,
+          "description": "上游声明的运行时版本范围，例如 >=3.9。写法由生态扩展定义；Python 是 PEP 440 的版本说明符。"
+        },
+        "provides": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "安装后必须能导入（或加载）的名称，例如模块名。写法由生态扩展定义。"
+        },
+        "matrix": {
+          "description": "构建矩阵；省略时取运行时登记文件的默认值。",
+          "$ref": "common/basics.schema.json#/$defs/matrix"
+        },
+        "matrix_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "构建矩阵没有包含默认矩阵里的全部运行时时必填，写明原因。"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "artifacts"
+          ],
+          "description": "验证时安装所用的上游制品。",
+          "properties": {
+            "artifacts": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "filename",
+                  "sha256"
+                ],
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._+*-]*$",
+                    "description": "上游制品的文件名，写法由生态扩展定义（Python 是 wheel 或源码包的文件名，例如 moonkite_fib-1.1.0-py3-none-any.whl）。"
+                  },
+                  "sha256": {
+                    "description": "上游制品的 sha256。",
+                    "$ref": "common/basics.schema.json#/$defs/sha256"
+                  }
+                }
+              },
+              "description": "上游制品清单，至少一项。"
+            }
+          }
+        },
+        "test": {
+          "$ref": "common/test.schema.json"
+        },
+        "known_issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "description",
+              "upstream_issue"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "description": "已知问题的说明。"
+              },
+              "upstream_issue": {
+                "description": "上游问题单的地址；没有时为 null。",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "common/basics.schema.json#/$defs/url"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "已知问题。"
+        },
+        "notes": {
+          "$ref": "common/basics.schema.json#/$defs/notes"
+        },
+        "migration": {
+          "$ref": "common/basics.schema.json#/$defs/migration"
+        },
+        "ecosystem": {
+          "description": "生态扩展部分。字段由各生态的 Schema 定义，见 schema/ecosystems/ 目录。",
+          "$ref": "ecosystems/python.schema.json#/$defs/compat"
+        }
+      }
+    }
+  }
+}

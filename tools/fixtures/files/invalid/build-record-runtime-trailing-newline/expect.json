@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/identity/runtime"
+    },
+    {
+      "code": "schema/pattern",
+      "path": "/runtime/key"
+    }
+  ],
+  "warnings": []
+}

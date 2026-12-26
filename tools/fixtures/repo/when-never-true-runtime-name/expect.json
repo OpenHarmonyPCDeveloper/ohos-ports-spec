@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "when/never-true",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/patches/1/when"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/blockers/0",
+      "message_contains": "reason"
+    }
+  ],
+  "warnings": []
+}

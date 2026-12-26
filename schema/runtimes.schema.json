@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "runtimes.json",
+  "description": "运行时和工具链的登记文件（kind = runtimes）。放在各生态的仓库里，例如 ohos-pypi-ports 的 builders/runtimes.json；本仓库只定义格式。port.json 和 compat.json 的 matrix.runtimes 取这里的键。",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common"
+    },
+    {
+      "description": "生态扩展部分的额外约束。ecosystem 是 python 时，每个运行时条目引用 schema/ecosystems/python.schema.json 的 $defs.runtime_entry；增加生态时在这里追加一段同样写法的 if/then。",
+      "if": {
+        "x-condition": "ecosystem 为 python 时",
+        "properties": {
+          "ecosystem": {
+            "const": "python"
+          }
+        },
+        "required": [
+          "ecosystem"
+        ]
+      },
+      "then": {
+        "properties": {
+          "runtimes": {
+            "additionalProperties": {
+              "$ref": "ecosystems/python.schema.json#/$defs/runtime_entry"
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "生态名不在已登记的生态里时，运行时条目不允许有生态扩展字段。增加生态时，在 enum 里加上新的生态名。",
+      "if": {
+        "x-condition": "ecosystem 不在已登记的生态里时",
+        "properties": {
+          "ecosystem": {
+            "not": {
+              "enum": [
+                "python"
+              ]
+            }
+          }
+        },
+        "required": [
+          "ecosystem"
+        ]
+      },
+      "then": {
+        "properties": {
+          "runtimes": {
+            "additionalProperties": {
+              "$ref": "#/$defs/runtime"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "ecosystem",
+        "default",
+        "runtimes"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1,
+          "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+        },
+        "kind": {
+          "type": "string",
+          "const": "runtimes",
+          "description": "文件种类，固定是 runtimes。"
+        },
+        "ecosystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "生态名，必须是 schema/ecosystems/ 目录下登记的生态。"
+        },
+        "default": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common/basics.schema.json#/$defs/key"
+          },
+          "description": "默认构建矩阵包含的运行时键，都必须是下面 runtimes 对象里的键。"
+        },
+        "runtimes": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "common/basics.schema.json#/$defs/key"
+          },
+          "description": "运行时的登记条目，键是运行时键。",
+          "additionalProperties": true
+        }
+      }
+    },
+    "runtime": {
+      "$ref": "common/basics.schema.json#/$defs/runtime-entry",
+      "unevaluatedProperties": false
+    }
+  }
+}

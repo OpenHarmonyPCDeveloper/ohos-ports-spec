@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "kind": "package",
+  "name": "__NAME__",
+  "category": "__CATEGORY__",
+  "category_source": "manual",
+  "topics": [],
+  "role": [
+    "library"
+  ],
+  "interface": [
+    "library"
+  ],
+  "languages": [
+    "python"
+  ],
+  "taxonomy_version": 1,
+  "notes": "__NOTES__",
+  "upstream": {
+    "registry_url": "__REGISTRY_URL__",
+    "homepage": null,
+    "source_repo": "__SOURCE_REPO__",
+    "summary": "__SUMMARY__",
+    "license": "__LICENSE__",
+    "classifiers": [],
+    "harvested_at": "__TIMESTAMP__"
+  }
+}

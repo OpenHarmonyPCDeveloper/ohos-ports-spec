@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/version",
+      "message_contains": "python"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "port.json",
+  "description": "需要适配的包（kind = port）。放在 packages/<首字符>/<包名>/<版本>/port.json，由适配仓库的维护者编写。同一个版本目录里 port.json 和 compat.json 必有其一，而且只有一个。",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common"
+    },
+    {
+      "description": "生态扩展部分的额外约束。ecosystem.name 是 python 时，引用 schema/ecosystems/python.schema.json 的 $defs.port_file；增加生态时在这里追加 if/then。",
+      "if": {
+        "x-condition": "ecosystem.name 为 python 时",
+        "properties": {
+          "ecosystem": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "python"
+              }
+            }
+          }
+        },
+        "required": [
+          "ecosystem"
+        ]
+      },
+      "then": {
+        "$ref": "ecosystems/python.schema.json#/$defs/port_file"
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "name",
+        "version",
+        "source",
+        "patches",
+        "requirements",
+        "test",
+        "ecosystem"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1,
+          "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+        },
+        "kind": {
+          "type": "string",
+          "const": "port",
+          "description": "文件种类，固定是 port。"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+          "description": "规范化包名，与包目录名一致。"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+!-]*$",
+          "description": "上游发布的版本号，与版本目录名一致（Python 含 ! 的版本在目录名里把 ! 换成 _）。"
+        },
+        "requires_runtime": {
+          "type": "string",
+          "minLength": 1,
+          "description": "上游声明的运行时版本范围，例如 >=3.9。写法由生态扩展定义；Python 是 PEP 440 的版本说明符。"
+        },
+        "platform_tag": {
+          "type": "string",
+          "minLength": 1,
+          "description": "发布时产物的平台标识，写法由生态扩展定义（Python 是 wheel 的平台标签，例如 ohos_aarch64）。"
+        },
+        "retag_from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "产物构建出来时的平台标识，改过标签时填写，例如 linux_aarch64。写法由生态扩展定义。"
+        },
+        "provides": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "安装后必须能导入（或加载）的名称，例如模块名。写法由生态扩展定义。"
+        },
+        "source": {
+          "description": "源码来源。",
+          "oneOf": [
+            {
+              "x-condition": "type 为 sdist 时",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "url",
+                "sha256"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "sdist",
+                  "description": "源码类型：sdist 是源码包，git 是从代码仓库取固定提交的源码。"
+                },
+                "url": {
+                  "description": "源码包的下载地址。",
+                  "$ref": "common/basics.schema.json#/$defs/url"
+                },
+                "sha256": {
+                  "description": "源码包的 sha256。",
+                  "$ref": "common/basics.schema.json#/$defs/sha256"
+                }
+              }
+            },
+            {
+              "x-condition": "type 为 git 时",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "url",
+                "commit"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "git",
+                  "description": "源码类型：sdist 是源码包，git 是从代码仓库取固定提交的源码。"
+                },
+                "url": {
+                  "description": "代码仓库的地址。",
+                  "$ref": "common/basics.schema.json#/$defs/url"
+                },
+                "commit": {
+                  "description": "固定的提交号。",
+                  "$ref": "common/basics.schema.json#/$defs/commit"
+                }
+              }
+            }
+          ]
+        },
+        "release_date": {
+          "description": "上游发布日期。",
+          "$ref": "common/basics.schema.json#/$defs/date"
+        },
+        "matrix": {
+          "description": "构建矩阵；省略时取运行时登记文件的默认值。",
+          "$ref": "common/basics.schema.json#/$defs/matrix"
+        },
+        "matrix_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "构建矩阵没有包含默认矩阵里的全部运行时时必填，写明原因。"
+        },
+        "patches": {
+          "description": "补丁清单，可以为空数组。",
+          "$ref": "common/patch.schema.json"
+        },
+        "requirements": {
+          "$ref": "common/requirements.schema.json"
+        },
+        "test": {
+          "$ref": "common/test.schema.json"
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reason",
+              "upstream_issue"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "被阻塞的原因。"
+              },
+              "upstream_issue": {
+                "description": "上游问题单的地址；没有时为 null。",
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "common/basics.schema.json#/$defs/url"
+                  }
+                ]
+              }
+            }
+          },
+          "description": "阻塞项。非空表示这个版本现在还不能构建，原因写在每一项里。"
+        },
+        "notes": {
+          "$ref": "common/basics.schema.json#/$defs/notes"
+        },
+        "migration": {
+          "$ref": "common/basics.schema.json#/$defs/migration"
+        },
+        "ecosystem": {
+          "description": "生态扩展部分。字段由各生态的 Schema 定义，见 schema/ecosystems/ 目录。",
+          "$ref": "ecosystems/python.schema.json#/$defs/port"
+        }
+      }
+    }
+  }
+}

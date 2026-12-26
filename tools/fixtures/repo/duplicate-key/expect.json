@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "json/duplicate-key",
+      "file": "packages/m/moonkite-fib/package.json"
+    }
+  ],
+  "warnings": []
+}

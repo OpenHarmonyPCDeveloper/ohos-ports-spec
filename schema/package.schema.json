@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "package.json",
+  "description": "软件级元数据（kind = package）。放在 packages/<首字符>/<包名>/package.json，一个包一份，各版本共用。分类和各维度的取值必须来自分类词表 taxonomy.json。本文件没有生态扩展部分。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "name",
+    "category",
+    "category_source",
+    "topics",
+    "role",
+    "interface",
+    "languages",
+    "taxonomy_version",
+    "upstream"
+  ],
+  "if": {
+    "x-condition": "category_source 为 manual 时 notes 必填",
+    "properties": {
+      "category_source": {
+        "const": "manual"
+      }
+    },
+    "required": [
+      "category_source"
+    ]
+  },
+  "then": {
+    "required": [
+      "notes"
+    ]
+  },
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+    },
+    "kind": {
+      "type": "string",
+      "const": "package",
+      "description": "文件种类，固定是 package。"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+      "description": "规范化包名，与包目录名一致。Python 按 PEP 503：全部小写，连续的 -、_、. 合并为 -。"
+    },
+    "category": {
+      "description": "一级分类，取值见分类词表里 categories 的 id。",
+      "$ref": "common/basics.schema.json#/$defs/id"
+    },
+    "category_source": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "description": "分类的来源：auto 按分类词表里的规则自动得出；manual 人工指定，原因写在 notes 里。"
+    },
+    "topics": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common/basics.schema.json#/$defs/id"
+      },
+      "description": "二级主题，取值见分类词表里该分类下的 topics 的 id。可以为空数组。"
+    },
+    "role": {
+      "description": "角色维度，取值见分类词表的 facets.role。",
+      "$ref": "#/$defs/facet_values"
+    },
+    "interface": {
+      "description": "使用方式维度，取值见分类词表的 facets.interface。",
+      "$ref": "#/$defs/facet_values"
+    },
+    "audience": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "适用人群维度，取值见分类词表的 facets.audience。"
+    },
+    "languages": {
+      "description": "实现语言维度，取值见分类词表的 facets.languages。",
+      "$ref": "#/$defs/facet_values"
+    },
+    "keywords": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "搜索关键词。可以为空数组。"
+    },
+    "taxonomy_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "生成分类时使用的分类词表版本，即 taxonomy.json 的 taxonomy_version。"
+    },
+    "maintainers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/maintainer"
+      },
+      "description": "维护者，每项是一个对象：account 是账号名，必填；email 是邮箱，可选；url 是地址，可选。"
+    },
+    "notes": {
+      "description": "人工备注；人工指定分类时在这里写原因。",
+      "$ref": "common/basics.schema.json#/$defs/notes"
+    },
+    "upstream": {
+      "$ref": "#/$defs/upstream"
+    }
+  },
+  "$defs": {
+    "facet_values": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "不能为空的字符串数组。"
+    },
+    "upstream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registry_url",
+        "homepage",
+        "source_repo",
+        "summary",
+        "license",
+        "classifiers",
+        "harvested_at"
+      ],
+      "description": "上游信息的快照，由采集工具写入，不手工修改。registry_url、homepage 取不到时可以为 null，source_repo 必须有。",
+      "properties": {
+        "registry_url": {
+          "description": "上游仓库中的项目地址；取不到时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common/basics.schema.json#/$defs/url"
+            }
+          ]
+        },
+        "homepage": {
+          "description": "上游主页；取不到时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common/basics.schema.json#/$defs/url"
+            }
+          ]
+        },
+        "source_repo": {
+          "description": "代码仓库的地址。",
+          "$ref": "common/basics.schema.json#/$defs/url"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "上游的一句话简介；取不到时为 null。"
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SPDX 许可证表达式；取不到时为 null。"
+        },
+        "classifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "上游的分类器。Python 是 PyPI 的 trove classifiers，自动分类规则会用到。可以为空数组。"
+        },
+        "harvested_at": {
+          "description": "采集这份快照的时间。",
+          "$ref": "common/basics.schema.json#/$defs/date-time"
+        }
+      }
+    },
+    "maintainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account"
+      ],
+      "properties": {
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "description": "账号名，例如代码托管平台上的用户名。"
+        },
+        "email": {
+          "type": "string",
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "format": "email",
+          "description": "邮箱地址。"
+        },
+        "url": {
+          "description": "维护者的地址，例如个人主页或代码托管平台上的个人页。",
+          "$ref": "common/basics.schema.json#/$defs/url"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "x-condition": "category_source 为 auto 时 topics 不能含 unclassified",
+        "properties": {
+          "category_source": {
+            "const": "auto"
+          }
+        },
+        "required": [
+          "category_source"
+        ]
+      },
+      "then": {
+        "properties": {
+          "topics": {
+            "items": {
+              "not": {
+                "const": "unclassified"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

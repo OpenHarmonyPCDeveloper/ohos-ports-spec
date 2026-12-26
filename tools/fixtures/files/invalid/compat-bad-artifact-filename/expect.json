@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/source/artifacts/0/filename"
+    }
+  ],
+  "warnings": []
+}

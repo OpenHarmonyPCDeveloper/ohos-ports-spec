@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "when/syntax",
+      "path": "/patches/0/when"
+    }
+  ],
+  "warnings": []
+}

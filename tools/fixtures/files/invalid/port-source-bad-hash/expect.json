@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/oneOf",
+      "path": "/source",
+      "message_contains": "sha256"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "kind": "compat",
+  "name": "__NAME__",
+  "version": "__VERSION__",
+  "provides": [
+    "__MODULE__"
+  ],
+  "source": {
+    "artifacts": [
+      {
+        "filename": "__WHEEL_FILENAME__",
+        "sha256": "__SHA256__"
+      }
+    ]
+  },
+  "test": {
+    "commands": [
+      "python -c \"import __MODULE__\""
+    ]
+  },
+  "ecosystem": {
+    "name": "python",
+    "install": "wheel"
+  }
+}

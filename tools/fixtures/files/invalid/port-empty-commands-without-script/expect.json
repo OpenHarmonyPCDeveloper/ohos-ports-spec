@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/test",
+      "message_contains": "script"
+    }
+  ],
+  "warnings": []
+}

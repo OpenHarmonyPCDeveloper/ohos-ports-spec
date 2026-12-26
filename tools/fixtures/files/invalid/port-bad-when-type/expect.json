@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "when/invalid",
+      "path": "/patches/0/when",
+      "message_contains": "arch"
+    }
+  ],
+  "warnings": []
+}

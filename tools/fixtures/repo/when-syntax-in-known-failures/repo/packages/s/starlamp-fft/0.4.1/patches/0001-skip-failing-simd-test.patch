@@ -1,0 +1,18 @@
+--- a/moonkite_fib/__init__.py
++++ b/moonkite_fib/__init__.py
+@@ -1,13 +1,13 @@
+ """Compute Fibonacci numbers (fictional example package)."""
+ 
+-from functools import cache
++from functools import lru_cache
+ 
+ from ._fast import fib as _fib_fast
+ 
+ __all__ = ["fib"]
+ 
+ 
+-@cache
++@lru_cache(maxsize=1024)
+ def fib(n: int) -> int:
+     """Return the n-th Fibonacci number."""
+     if n < 0:

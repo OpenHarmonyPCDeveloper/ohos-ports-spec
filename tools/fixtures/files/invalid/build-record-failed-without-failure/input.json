@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "kind": "build-record",
+  "record_id": "12af78a9e4497bb19ffbab8de7367fc10398486471cae11e75abd60c397119b2",
+  "identity": {
+    "ecosystem": "python",
+    "name": "moonkite-fib",
+    "version": "1.2.0",
+    "runtime": "python-3.15"
+  },
+  "runtime": {
+    "key": "python-3.15",
+    "name": "python",
+    "version": "3.15.0",
+    "abi_tag": "cp315",
+    "abi_generation": 1,
+    "kernel": "1.13.0",
+    "api_level": 26,
+    "arch": "aarch64",
+    "artifact_sha256": "d2ac900e532d1b4c924599ba79e050e7044cfa4f5152eda83af3fc3a82f94c05"
+  },
+  "artifact": null,
+  "patches_applied": [
+    {
+      "file": "patches/0001-detect-ohos-platform.patch",
+      "sha256": "abb8cdee0036590f56d3a48dc22ed7297d55f3fee75357e307a48f8211102356"
+    }
+  ],
+  "patches_skipped": [
+    {
+      "file": "patches/0002-bound-cache-on-312.patch",
+      "reason": "when 条件不成立：runtime_version < \"3.13\""
+    }
+  ],
+  "provenance": {
+    "repo": "example-owner/example-pypi-ports",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "path": "packages/m/moonkite-fib/1.2.0/port.json",
+    "port_sha256": "a1e4e2c2e6868b5aa431fe9d6070f272ac5a5ae16654689ffd59ddd4b12fd402",
+    "source": {
+      "type": "sdist",
+      "url": "https://example.invalid/files/moonkite_fib-1.2.0.tar.gz",
+      "sha256": "d42e4a9bf20c8d02089f007f187f5dd2bfda59b32a8885fba225f9ff3dc9ba2a"
+    },
+    "toolchain": [
+      {
+        "name": "clang",
+        "version": "15.0.4"
+      },
+      {
+        "name": "setuptools",
+        "version": "69.5.1"
+      }
+    ],
+    "dependencies": [
+      {
+        "name": "wheel",
+        "version": "0.43.0"
+      }
+    ],
+    "builder_version": "0.3.0",
+    "build_parameters": {
+      "jobs": "4",
+      "profile": "release"
+    },
+    "workflow_run": {
+      "run_id": "1234567890",
+      "run_attempt": 1,
+      "url": "https://example.invalid/actions/runs/1234567890"
+    },
+    "started_at": "2026-12-26T01:00:00Z",
+    "finished_at": "2026-12-26T01:00:40Z"
+  },
+  "result": {
+    "build": "failed",
+    "test": {
+      "verdict": "not_run",
+      "passed": 0,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_sec": 0,
+      "log_url": null,
+      "known_failures_hit": []
+    },
+    "failure": null
+  },
+  "metadata_snapshot": {
+    "category": "science-engineering",
+    "topics": [
+      "mathematics"
+    ],
+    "taxonomy_version": 1,
+    "license": "MIT",
+    "summary": "计算斐波那契数列的小库（虚构的示例）。",
+    "ecosystem": {
+      "name": "python",
+      "backend": "setuptools",
+      "config_settings": {
+        "--build-option": [
+          "--parallel"
+        ]
+      },
+      "env": {
+        "MOONKITE_MAX_TERMS": "256"
+      },
+      "env_overrides": [
+        {
+          "when": "runtime_version < \"3.13\"",
+          "env": {
+            "MOONKITE_LEGACY_API": "1"
+          }
+        }
+      ],
+      "abi": "cp"
+    }
+  },
+  "audit": null
+}

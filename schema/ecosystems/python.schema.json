@@ -1,0 +1,492 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Python 生态扩展",
+  "description": "Python 生态对各格式的扩展部分。通用 Schema 在文件的生态名是 python 时引用这里的 $defs：port.json 的 ecosystem 对象用 port，compat.json 用 compat，构建记录用 build_record_file 里的各项，运行时登记条目用 runtime_entry。增加生态的方法见本目录的 README.md。",
+  "$defs": {
+    "name": {
+      "type": "string",
+      "const": "python",
+      "description": "生态名。"
+    },
+    "normalized_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "按 PEP 503 规范化的包名：全部小写，连续的 -、_、. 合并为 -。与包目录名一致。"
+    },
+    "normalized_version": {
+      "type": "string",
+      "pattern": "^(?:[0-9]+!)?(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*))*((?:a|b|rc)(?:0|[1-9][0-9]*))?(?:\\.post(?:0|[1-9][0-9]*))?(?:\\.dev(?:0|[1-9][0-9]*))?(?:\\+[a-z0-9]+(?:\\.[a-z0-9]+)*)?$",
+      "description": "按 PEP 440 规范化的版本号，例如 2.4.6、1.0a1、1.0.post1、2.0.dev3；带纪元的版本写成 1!3.0.1。用作目录名时把 ! 换成 _。"
+    },
+    "pep508": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:\\[[^\\]]*\\])?(?:\\s*[^;]*)?(?:;.*)?$",
+      "description": "PEP 508 的依赖写法：包名，后面可以带 extras、版本约束和分号开头的环境标记，例如 numpy>=1.21 或 requests>=2.0; python_version >= \"3.9\"。这里只检查大致的形状，严格的解析交给构建工具。"
+    },
+    "conan_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.+-]*/[A-Za-z0-9_][A-Za-z0-9_.+-]*(?:@[A-Za-z0-9_][A-Za-z0-9_.+-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.+-]*)?)?$",
+      "description": "Conan 配方的“包名/版本”，可以带 @user/channel，例如 zlib/1.2.13 或 ffmpeg/6.0@myuser/stable。"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "description": "模块名，例如 numpy 或 numpy.linalg。"
+    },
+    "specifier": {
+      "type": "string",
+      "pattern": "^[<>=!~^]+\\s*(?:[0-9]+!)?[0-9A-Za-z.*+!\\-]+(?:\\s*,\\s*[<>=!~^]+\\s*(?:[0-9]+!)?[0-9A-Za-z.*+!\\-]+)*$",
+      "description": "PEP 440 的版本说明符：一个或多个“运算符 版本号”，用逗号分隔，例如 >=3.9 或 >=3.9,<4。这里只检查大致的形状，严格的解析交给构建工具。"
+    },
+    "platform_tag": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "wheel 的平台标签：小写字母、数字和下划线，例如 ohos_aarch64、linux_aarch64。"
+    },
+    "build_path": {
+      "type": "string",
+      "pattern": "^build/(?![./])(?!.*(?:^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$",
+      "description": "版本目录内的路径，必须在 build/ 下。"
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "环境变量，值都是字符串。"
+    },
+    "env_override": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "env"
+      ],
+      "properties": {
+        "when": {
+          "description": "适用条件；条件成立的运行时上应用这一组环境变量。",
+          "$ref": "../common/basics.schema.json#/$defs/when"
+        },
+        "env": {
+          "description": "条件成立时合并到 env 上的环境变量。",
+          "$ref": "#/$defs/env"
+        }
+      }
+    },
+    "requirements": {
+      "description": "Python 的依赖写法：build 和 run 用 PEP 508 的写法，可以带环境标记；host 用 Conan 配方的“包名/版本”。",
+      "allOf": [
+        {
+          "$ref": "../common/requirements.schema.json"
+        },
+        {
+          "properties": {
+            "build": {
+              "description": "构建时需要的包，PEP 508 写法，例如 setuptools>=64。",
+              "items": {
+                "$ref": "#/$defs/pep508"
+              }
+            },
+            "host": {
+              "description": "编译链接时需要的原生库或工具，Conan 配方的“包名/版本”，例如 zlib/1.2.13。",
+              "items": {
+                "$ref": "#/$defs/conan_ref"
+              }
+            },
+            "run": {
+              "description": "运行时依赖，PEP 508 写法，可以带环境标记。",
+              "items": {
+                "$ref": "#/$defs/pep508"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "backend"
+      ],
+      "description": "port.json 的 ecosystem 对象。",
+      "if": {
+        "x-condition": "backend 为 custom 时 script 必填",
+        "properties": {
+          "backend": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "backend"
+        ]
+      },
+      "then": {
+        "required": [
+          "script"
+        ]
+      },
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "backend": {
+          "type": "string",
+          "enum": [
+            "setuptools",
+            "meson-python",
+            "scikit-build-core",
+            "maturin",
+            "cffi",
+            "hatchling",
+            "custom"
+          ],
+          "description": "构建后端：setuptools、meson-python、scikit-build-core、maturin、cffi、hatchling；都不适用时填 custom，并在 script 里指定构建脚本。"
+        },
+        "script": {
+          "description": "backend 为 custom 时必填。版本目录内构建脚本的路径，必须在 build/ 下。",
+          "$ref": "#/$defs/build_path"
+        },
+        "config_settings": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "description": "传给构建后端的参数（pip 的 --config-setting、python -m build 的 -C）。值是字符串或字符串数组。"
+        },
+        "env": {
+          "description": "所有运行时都要设置的构建环境变量。",
+          "$ref": "#/$defs/env"
+        },
+        "env_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/env_override"
+          },
+          "description": "按运行时条件追加的环境变量，每项含 when 和 env；条件成立时合并到 env 上。"
+        },
+        "cross_file": {
+          "description": "meson 交叉编译配置文件的路径，必须在 build/ 下。",
+          "$ref": "#/$defs/build_path"
+        },
+        "abi": {
+          "type": "string",
+          "enum": [
+            "cp",
+            "abi3"
+          ],
+          "default": "cp",
+          "description": "wheel 的 ABI 类型：cp 绑定具体的 Python 版本，标签形如 cp312；abi3 使用稳定 ABI，标签是 abi3。省略时是 cp。"
+        }
+      }
+    },
+    "port_file": {
+      "description": "ecosystem.name 为 python 时，对 port.json 通用字段的额外约束。",
+      "properties": {
+        "name": {
+          "description": "必须是按 PEP 503 规范化的包名。",
+          "$ref": "#/$defs/normalized_name"
+        },
+        "version": {
+          "description": "必须是按 PEP 440 规范化的版本号。",
+          "$ref": "#/$defs/normalized_version"
+        },
+        "requires_runtime": {
+          "description": "上游声明的运行时版本范围，PEP 440 的版本说明符，例如 >=3.9。",
+          "$ref": "#/$defs/specifier"
+        },
+        "platform_tag": {
+          "description": "发布时 wheel 的平台标签，鸿蒙 PC 上是 ohos_aarch64。",
+          "$ref": "#/$defs/platform_tag"
+        },
+        "retag_from": {
+          "description": "改标签之前 wheel 的平台标签，例如 linux_aarch64。",
+          "$ref": "#/$defs/platform_tag"
+        },
+        "provides": {
+          "description": "安装后必须能导入的模块名。",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
+        },
+        "requirements": {
+          "$ref": "#/$defs/requirements"
+        },
+        "test": {
+          "properties": {
+            "requires": {
+              "description": "跑测试前额外安装的包，PEP 508 写法。",
+              "items": {
+                "$ref": "#/$defs/pep508"
+              }
+            }
+          }
+        }
+      }
+    },
+    "compat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "install"
+      ],
+      "description": "compat.json 的 ecosystem 对象。",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "install": {
+          "type": "string",
+          "enum": [
+            "wheel",
+            "sdist"
+          ],
+          "description": "验证时用哪种上游制品安装：wheel 直接安装现成的 wheel；sdist 从源码包构建安装。"
+        }
+      }
+    },
+    "compat_file": {
+      "description": "ecosystem.name 为 python 时，对 compat.json 通用字段的额外约束。",
+      "properties": {
+        "name": {
+          "description": "必须是按 PEP 503 规范化的包名。",
+          "$ref": "#/$defs/normalized_name"
+        },
+        "version": {
+          "description": "必须是按 PEP 440 规范化的版本号。",
+          "$ref": "#/$defs/normalized_version"
+        },
+        "requires_runtime": {
+          "description": "上游声明的运行时版本范围，PEP 440 的版本说明符，例如 >=3.9。",
+          "$ref": "#/$defs/specifier"
+        },
+        "provides": {
+          "description": "安装后必须能导入的模块名。",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
+        }
+      }
+    },
+    "build_record_identity": {
+      "description": "构建记录的 identity 对象在 Python 生态下的约束。",
+      "properties": {
+        "ecosystem": {
+          "$ref": "#/$defs/name"
+        },
+        "name": {
+          "description": "按 PEP 503 规范化的包名。",
+          "$ref": "#/$defs/normalized_name"
+        },
+        "version": {
+          "description": "按 PEP 440 规范化的上游版本号。",
+          "$ref": "#/$defs/normalized_version"
+        }
+      }
+    },
+    "build_record_artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filename",
+        "sha256",
+        "size",
+        "url",
+        "published_at",
+        "signature"
+      ],
+      "description": "构建记录的 artifact 对象：Python 生态的产物描述，即一个 wheel。",
+      "properties": {
+        "filename": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+*-]*\\.whl$",
+          "description": "wheel 的文件名，例如 moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl。"
+        },
+        "sha256": {
+          "description": "wheel 的 sha256。重新发布时版本号不变，靠 sha256 和 published_at 区分。",
+          "$ref": "../common/basics.schema.json#/$defs/sha256"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "文件大小，单位字节。"
+        },
+        "url": {
+          "description": "产物的地址。",
+          "$ref": "../common/basics.schema.json#/$defs/url"
+        },
+        "published_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "最近一次上传到制品仓的时间（UTC 时间，格式 YYYY-MM-DDTHH:MM:SSZ）；没有发布时为 null。重新发布时更新为新的时间。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "../common/basics.schema.json#/$defs/date-time"
+            }
+          ]
+        },
+        "signature": {
+          "description": "产物的 detached 签名或 sigstore 捆绑包的地址；没有签名时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "../common/basics.schema.json#/$defs/url"
+            }
+          ]
+        }
+      }
+    },
+    "build_record_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform_tag_ok",
+        "needed_libs",
+        "search_path_ok"
+      ],
+      "description": "构建记录的 audit 对象：Python 生态对产物的检查结果。",
+      "properties": {
+        "platform_tag_ok": {
+          "type": "boolean",
+          "description": "wheel 的平台标签是否正确（应当是 ohos_aarch64）。"
+        },
+        "needed_libs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+          },
+          "description": "扩展模块依赖的共享库（ELF 的 NEEDED 项），照原样记录，例如 libssl.so.3；没有扩展模块时为空数组。"
+        },
+        "search_path_ok": {
+          "type": "boolean",
+          "description": "这些共享库是否都能在运行时的搜索路径里找到。"
+        }
+      }
+    },
+    "metadata_snapshot_extension": {
+      "type": "object",
+      "description": "构建记录的 metadata_snapshot 在 Python 生态下的扩展字段。",
+      "properties": {
+        "ecosystem": {
+          "description": "构建时 port.json 的 ecosystem 对象的原样快照。",
+          "$ref": "#/$defs/port"
+        }
+      }
+    },
+    "build_record_file": {
+      "description": "identity.ecosystem 为 python 时，对构建记录的额外约束。",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/build_record_identity"
+        },
+        "artifact": {
+          "description": "构建成功时是一个 wheel 的描述，见 build_record_artifact；构建失败时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/build_record_artifact"
+            }
+          ]
+        },
+        "audit": {
+          "description": "构建成功时是对 wheel 的检查结果，见 build_record_audit；构建失败时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/build_record_audit"
+            }
+          ]
+        },
+        "metadata_snapshot": {
+          "allOf": [
+            {
+              "$ref": "../common/basics.schema.json#/$defs/metadata-snapshot"
+            },
+            {
+              "$ref": "#/$defs/metadata_snapshot_extension"
+            }
+          ],
+          "unevaluatedProperties": false
+        }
+      }
+    },
+    "verify_record_identity": {
+      "description": "验证记录的 identity 对象在 Python 生态下的约束。",
+      "properties": {
+        "ecosystem": {
+          "$ref": "#/$defs/name"
+        },
+        "name": {
+          "description": "按 PEP 503 规范化的包名。",
+          "$ref": "#/$defs/normalized_name"
+        },
+        "version": {
+          "description": "按 PEP 440 规范化的上游版本号。",
+          "$ref": "#/$defs/normalized_version"
+        }
+      }
+    },
+    "verify_record_file": {
+      "description": "identity.ecosystem 为 python 时，对验证记录的额外约束。",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/verify_record_identity"
+        }
+      }
+    },
+    "runtime_entry": {
+      "description": "Python 生态的运行时登记条目：通用字段加上本对象的扩展字段。",
+      "allOf": [
+        {
+          "$ref": "../common/basics.schema.json#/$defs/runtime-entry"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "linkage": {
+              "type": "string",
+              "minLength": 1,
+              "description": "运行时与解释器核心的链接方式（仅 Python 生态）。"
+            },
+            "bundled_libs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "运行时自带的库，例如 libssl、libffi、zlib（仅 Python 生态）。"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

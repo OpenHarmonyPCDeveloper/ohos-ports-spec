@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/minItems",
+      "path": "/default"
+    },
+    {
+      "code": "schema/minProperties",
+      "path": "/runtimes"
+    }
+  ],
+  "warnings": []
+}

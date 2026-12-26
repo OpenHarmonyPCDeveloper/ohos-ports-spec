@@ -1,0 +1,7345 @@
+{
+  "schema_version": 1,
+  "kind": "taxonomy",
+  "taxonomy_version": 1,
+  "categories": [
+    {
+      "id": "ai-ml",
+      "name_zh": "人工智能与机器学习",
+      "description": "机器学习与深度学习的框架和模型，以及大语言模型与智能体、计算机使用、计算机视觉、自然语言处理、语音、强化学习、模型推理等方向的库。",
+      "examples": [
+        "scikit-learn",
+        "torch",
+        "transformers"
+      ],
+      "topics": [
+        {
+          "id": "machine-learning",
+          "name_zh": "机器学习"
+        },
+        {
+          "id": "deep-learning",
+          "name_zh": "深度学习"
+        },
+        {
+          "id": "llm-agents",
+          "name_zh": "大语言模型与智能体"
+        },
+        {
+          "id": "computer-use",
+          "name_zh": "计算机使用"
+        },
+        {
+          "id": "computer-vision",
+          "name_zh": "计算机视觉"
+        },
+        {
+          "id": "natural-language-processing",
+          "name_zh": "自然语言处理"
+        },
+        {
+          "id": "speech",
+          "name_zh": "语音"
+        },
+        {
+          "id": "reinforcement-learning",
+          "name_zh": "强化学习"
+        },
+        {
+          "id": "model-inference",
+          "name_zh": "模型推理与部署"
+        }
+      ]
+    },
+    {
+      "id": "data-science",
+      "name_zh": "数据科学与计算",
+      "description": "数值计算、统计、数据处理与可视化等以数据分析为核心的库。",
+      "examples": [
+        "numpy",
+        "pandas",
+        "matplotlib"
+      ],
+      "topics": [
+        {
+          "id": "numerical-computing",
+          "name_zh": "数值计算"
+        },
+        {
+          "id": "statistics",
+          "name_zh": "统计"
+        },
+        {
+          "id": "data-processing",
+          "name_zh": "数据处理"
+        },
+        {
+          "id": "data-visualization",
+          "name_zh": "数据可视化"
+        },
+        {
+          "id": "signal-processing",
+          "name_zh": "信号处理"
+        },
+        {
+          "id": "time-series",
+          "name_zh": "时间序列"
+        },
+        {
+          "id": "optimization",
+          "name_zh": "优化"
+        },
+        {
+          "id": "scientific-data-formats",
+          "name_zh": "科学数据格式"
+        },
+        {
+          "id": "notebooks",
+          "name_zh": "笔记本环境"
+        }
+      ]
+    },
+    {
+      "id": "science-engineering",
+      "name_zh": "科学与工程",
+      "description": "面向数学、物理、化学、生物、天文、地理等学科，以及仿真、机器人、电子设计、航空航天等工程领域的库。",
+      "examples": [
+        "sympy",
+        "astropy",
+        "biopython"
+      ],
+      "topics": [
+        {
+          "id": "mathematics",
+          "name_zh": "数学"
+        },
+        {
+          "id": "physics",
+          "name_zh": "物理"
+        },
+        {
+          "id": "chemistry",
+          "name_zh": "化学"
+        },
+        {
+          "id": "biology",
+          "name_zh": "生物"
+        },
+        {
+          "id": "astronomy",
+          "name_zh": "天文"
+        },
+        {
+          "id": "geospatial",
+          "name_zh": "地理信息"
+        },
+        {
+          "id": "electronics-design",
+          "name_zh": "电子设计"
+        },
+        {
+          "id": "simulation",
+          "name_zh": "仿真"
+        },
+        {
+          "id": "robotics",
+          "name_zh": "机器人"
+        },
+        {
+          "id": "aerospace",
+          "name_zh": "航空航天"
+        }
+      ]
+    },
+    {
+      "id": "finance-business",
+      "name_zh": "金融与商业",
+      "description": "金融与量化交易、会计与财务、电子商务和企业应用。",
+      "examples": [
+        "yfinance",
+        "quantlib",
+        "trytond"
+      ],
+      "topics": [
+        {
+          "id": "finance",
+          "name_zh": "金融与量化交易"
+        },
+        {
+          "id": "accounting",
+          "name_zh": "会计与财务"
+        },
+        {
+          "id": "e-commerce",
+          "name_zh": "电子商务"
+        },
+        {
+          "id": "enterprise",
+          "name_zh": "企业应用"
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "name_zh": "数据库",
+      "description": "数据库引擎、数据库驱动、对象关系映射、缓存和搜索引擎。",
+      "examples": [
+        "sqlalchemy",
+        "psycopg",
+        "redis",
+        "elasticsearch"
+      ],
+      "topics": [
+        {
+          "id": "database-engine",
+          "name_zh": "数据库引擎"
+        },
+        {
+          "id": "database-driver",
+          "name_zh": "数据库驱动"
+        },
+        {
+          "id": "orm",
+          "name_zh": "对象关系映射"
+        },
+        {
+          "id": "caching",
+          "name_zh": "缓存"
+        },
+        {
+          "id": "search-engine",
+          "name_zh": "搜索引擎"
+        }
+      ]
+    },
+    {
+      "id": "dev-test",
+      "name_zh": "开发与测试",
+      "description": "构建打包、测试、调试与性能分析、文档、版本控制、持续集成等软件开发工具，以及编译器与语法解析、日志、配置、序列化、语言绑定、算法与数据结构、并发与异步等基础开发库。",
+      "examples": [
+        "pytest",
+        "setuptools",
+        "black",
+        "mypy"
+      ],
+      "topics": [
+        {
+          "id": "build-tools",
+          "name_zh": "构建与打包"
+        },
+        {
+          "id": "testing",
+          "name_zh": "测试"
+        },
+        {
+          "id": "debugging-profiling",
+          "name_zh": "调试与性能分析"
+        },
+        {
+          "id": "code-quality",
+          "name_zh": "代码质量"
+        },
+        {
+          "id": "documentation",
+          "name_zh": "文档"
+        },
+        {
+          "id": "version-control",
+          "name_zh": "版本控制"
+        },
+        {
+          "id": "ci-cd",
+          "name_zh": "持续集成"
+        },
+        {
+          "id": "compilers-parsing",
+          "name_zh": "编译器与语法解析"
+        },
+        {
+          "id": "logging",
+          "name_zh": "日志"
+        },
+        {
+          "id": "configuration",
+          "name_zh": "配置"
+        },
+        {
+          "id": "serialization",
+          "name_zh": "序列化"
+        },
+        {
+          "id": "language-bindings",
+          "name_zh": "语言绑定"
+        },
+        {
+          "id": "algorithms-data-structures",
+          "name_zh": "算法与数据结构"
+        },
+        {
+          "id": "concurrency-async",
+          "name_zh": "并发与异步"
+        }
+      ]
+    },
+    {
+      "id": "web-network",
+      "name_zh": "网络与 Web",
+      "description": "Web 框架与服务器、HTTP 客户端、网页抓取、接口协议、网络编程、电子邮件、消息队列、远程访问和 WebAssembly。",
+      "examples": [
+        "requests",
+        "django",
+        "fastapi",
+        "httpx"
+      ],
+      "topics": [
+        {
+          "id": "web-framework",
+          "name_zh": "Web 框架"
+        },
+        {
+          "id": "http-client",
+          "name_zh": "HTTP 客户端"
+        },
+        {
+          "id": "web-server",
+          "name_zh": "Web 服务器"
+        },
+        {
+          "id": "web-scraping",
+          "name_zh": "网页抓取"
+        },
+        {
+          "id": "api-protocols",
+          "name_zh": "接口协议"
+        },
+        {
+          "id": "networking",
+          "name_zh": "网络编程"
+        },
+        {
+          "id": "email",
+          "name_zh": "电子邮件"
+        },
+        {
+          "id": "message-queues",
+          "name_zh": "消息队列"
+        },
+        {
+          "id": "remote-access",
+          "name_zh": "远程访问"
+        },
+        {
+          "id": "wasm",
+          "name_zh": "WebAssembly"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "name_zh": "安全与隐私",
+      "description": "密码学、认证与授权、密钥管理、漏洞扫描和隐私保护。",
+      "examples": [
+        "cryptography",
+        "authlib",
+        "keyring"
+      ],
+      "topics": [
+        {
+          "id": "cryptography",
+          "name_zh": "密码学"
+        },
+        {
+          "id": "authentication",
+          "name_zh": "认证与授权"
+        },
+        {
+          "id": "secrets-management",
+          "name_zh": "密钥管理"
+        },
+        {
+          "id": "vulnerability-scanning",
+          "name_zh": "漏洞扫描"
+        },
+        {
+          "id": "privacy",
+          "name_zh": "隐私保护"
+        }
+      ]
+    },
+    {
+      "id": "system-cloud",
+      "name_zh": "系统与云",
+      "description": "系统接口、文件与压缩、进程管理、硬件与嵌入式、云平台、容器与虚拟化、部署运维、监控和终端。",
+      "examples": [
+        "psutil",
+        "boto3",
+        "docker"
+      ],
+      "topics": [
+        {
+          "id": "system-interfaces",
+          "name_zh": "系统接口"
+        },
+        {
+          "id": "files-compression",
+          "name_zh": "文件与压缩"
+        },
+        {
+          "id": "processes-concurrency",
+          "name_zh": "进程与并发"
+        },
+        {
+          "id": "hardware-embedded",
+          "name_zh": "硬件与嵌入式"
+        },
+        {
+          "id": "cloud-platform",
+          "name_zh": "云平台"
+        },
+        {
+          "id": "containers-virtualization",
+          "name_zh": "容器与虚拟化"
+        },
+        {
+          "id": "deployment-ops",
+          "name_zh": "部署运维"
+        },
+        {
+          "id": "monitoring",
+          "name_zh": "监控"
+        },
+        {
+          "id": "terminal",
+          "name_zh": "终端"
+        }
+      ]
+    },
+    {
+      "id": "text-language",
+      "name_zh": "文本与语言",
+      "description": "文本处理、标记语言、编码与国际化、机器翻译和模板引擎。",
+      "examples": [
+        "jinja2",
+        "babel",
+        "opencc"
+      ],
+      "topics": [
+        {
+          "id": "text-processing",
+          "name_zh": "文本处理"
+        },
+        {
+          "id": "markup",
+          "name_zh": "标记语言"
+        },
+        {
+          "id": "encoding-i18n",
+          "name_zh": "编码与国际化"
+        },
+        {
+          "id": "machine-translation",
+          "name_zh": "机器翻译"
+        },
+        {
+          "id": "template-engine",
+          "name_zh": "模板引擎"
+        }
+      ]
+    },
+    {
+      "id": "graphics-media",
+      "name_zh": "图形与多媒体",
+      "description": "图像处理、音频、视频、字体、三维渲染、计算机辅助设计和图形界面工具包。",
+      "examples": [
+        "pillow",
+        "opencv-python",
+        "pydub"
+      ],
+      "topics": [
+        {
+          "id": "image-processing",
+          "name_zh": "图像处理"
+        },
+        {
+          "id": "audio",
+          "name_zh": "音频"
+        },
+        {
+          "id": "video",
+          "name_zh": "视频"
+        },
+        {
+          "id": "fonts",
+          "name_zh": "字体"
+        },
+        {
+          "id": "3d-rendering",
+          "name_zh": "三维渲染"
+        },
+        {
+          "id": "cad",
+          "name_zh": "计算机辅助设计"
+        },
+        {
+          "id": "gui-toolkit",
+          "name_zh": "图形界面工具包"
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "name_zh": "游戏",
+      "description": "游戏框架和游戏开发工具。",
+      "examples": [
+        "pygame",
+        "arcade",
+        "panda3d"
+      ],
+      "topics": [
+        {
+          "id": "game-frameworks",
+          "name_zh": "游戏框架"
+        },
+        {
+          "id": "game-tools",
+          "name_zh": "游戏开发工具"
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "name_zh": "办公与文档",
+      "description": "文档处理、PDF、电子表格、报表打印和个人事务管理。",
+      "examples": [
+        "python-docx",
+        "openpyxl",
+        "reportlab",
+        "pypdf"
+      ],
+      "topics": [
+        {
+          "id": "documents",
+          "name_zh": "文档处理"
+        },
+        {
+          "id": "pdf",
+          "name_zh": "PDF"
+        },
+        {
+          "id": "spreadsheets",
+          "name_zh": "电子表格"
+        },
+        {
+          "id": "reporting",
+          "name_zh": "报表打印"
+        },
+        {
+          "id": "personal-productivity",
+          "name_zh": "个人事务管理"
+        }
+      ]
+    },
+    {
+      "id": "education",
+      "name_zh": "教育",
+      "description": "教学工具、题库与测评。",
+      "examples": [
+        "nbgrader",
+        "genanki"
+      ],
+      "topics": [
+        {
+          "id": "teaching-tools",
+          "name_zh": "教学工具"
+        },
+        {
+          "id": "assessment",
+          "name_zh": "题库与测评"
+        }
+      ]
+    },
+    {
+      "id": "communication",
+      "name_zh": "通信与协作",
+      "description": "即时通讯、音视频通话、社交媒体、协作与知识管理、资讯订阅。",
+      "examples": [
+        "discord.py",
+        "telethon",
+        "feedparser"
+      ],
+      "topics": [
+        {
+          "id": "instant-messaging",
+          "name_zh": "即时通讯"
+        },
+        {
+          "id": "audio-video-calls",
+          "name_zh": "音视频通话"
+        },
+        {
+          "id": "social-media",
+          "name_zh": "社交媒体"
+        },
+        {
+          "id": "collaboration",
+          "name_zh": "协作与知识管理"
+        },
+        {
+          "id": "feeds",
+          "name_zh": "资讯订阅"
+        }
+      ]
+    },
+    {
+      "id": "other",
+      "name_zh": "其他",
+      "description": "通用工具，以及无法归入其他分类的包。",
+      "examples": [
+        "python-dateutil",
+        "more-itertools",
+        "chardet"
+      ],
+      "topics": [
+        {
+          "id": "utilities",
+          "name_zh": "通用工具"
+        },
+        {
+          "id": "unclassified",
+          "name_zh": "未分类"
+        }
+      ]
+    }
+  ],
+  "facets": {
+    "role": {
+      "name_zh": "角色",
+      "description": "包在软件中扮演的角色。",
+      "values": [
+        {
+          "id": "library",
+          "name_zh": "库"
+        },
+        {
+          "id": "application",
+          "name_zh": "应用程序"
+        },
+        {
+          "id": "plugin",
+          "name_zh": "插件"
+        },
+        {
+          "id": "framework",
+          "name_zh": "框架"
+        },
+        {
+          "id": "tool",
+          "name_zh": "工具"
+        },
+        {
+          "id": "runtime",
+          "name_zh": "运行时"
+        }
+      ]
+    },
+    "interface": {
+      "name_zh": "使用方式",
+      "description": "使用者以什么方式使用这个包。",
+      "values": [
+        {
+          "id": "library",
+          "name_zh": "库"
+        },
+        {
+          "id": "cli",
+          "name_zh": "命令行"
+        },
+        {
+          "id": "gui",
+          "name_zh": "图形界面"
+        },
+        {
+          "id": "web-service",
+          "name_zh": "Web 服务"
+        },
+        {
+          "id": "daemon",
+          "name_zh": "后台服务"
+        }
+      ]
+    },
+    "audience": {
+      "name_zh": "适用人群",
+      "description": "适用人群的取值，所有生态共用；与 PyPI 的 Intended Audience 分类器对应，不含 Religion。",
+      "values": [
+        {
+          "id": "Customer Service",
+          "name_zh": "客户服务"
+        },
+        {
+          "id": "Developers",
+          "name_zh": "开发者"
+        },
+        {
+          "id": "Education",
+          "name_zh": "教育"
+        },
+        {
+          "id": "End Users/Desktop",
+          "name_zh": "最终用户（桌面）"
+        },
+        {
+          "id": "Financial and Insurance Industry",
+          "name_zh": "金融与保险行业"
+        },
+        {
+          "id": "Healthcare Industry",
+          "name_zh": "医疗卫生行业"
+        },
+        {
+          "id": "Information Technology",
+          "name_zh": "信息技术"
+        },
+        {
+          "id": "Legal Industry",
+          "name_zh": "法律行业"
+        },
+        {
+          "id": "Manufacturing",
+          "name_zh": "制造业"
+        },
+        {
+          "id": "Other Audience",
+          "name_zh": "其他人群"
+        },
+        {
+          "id": "Science/Research",
+          "name_zh": "科学研究"
+        },
+        {
+          "id": "System Administrators",
+          "name_zh": "系统管理员"
+        },
+        {
+          "id": "Telecommunications Industry",
+          "name_zh": "电信行业"
+        }
+      ]
+    },
+    "languages": {
+      "name_zh": "实现语言",
+      "description": "包的主要实现语言。取自 GitHub Linguist 的编程语言清单，id 由语言名称转写而来；other 表示清单之外的语言。",
+      "values": [
+        {
+          "id": "python",
+          "name_zh": "Python"
+        },
+        {
+          "id": "c",
+          "name_zh": "C"
+        },
+        {
+          "id": "c++",
+          "name_zh": "C++"
+        },
+        {
+          "id": "rust",
+          "name_zh": "Rust"
+        },
+        {
+          "id": "go",
+          "name_zh": "Go"
+        },
+        {
+          "id": "cython",
+          "name_zh": "Cython"
+        },
+        {
+          "id": "fortran",
+          "name_zh": "Fortran"
+        },
+        {
+          "id": "java",
+          "name_zh": "Java"
+        },
+        {
+          "id": "javascript",
+          "name_zh": "JavaScript"
+        },
+        {
+          "id": "typescript",
+          "name_zh": "TypeScript"
+        },
+        {
+          "id": "zig",
+          "name_zh": "Zig"
+        },
+        {
+          "id": "shell",
+          "name_zh": "Shell"
+        },
+        {
+          "id": "assembly",
+          "name_zh": "汇编"
+        },
+        {
+          "id": "other",
+          "name_zh": "其他"
+        },
+        {
+          "id": "1c-enterprise",
+          "name_zh": "1C Enterprise"
+        },
+        {
+          "id": "4d",
+          "name_zh": "4D"
+        },
+        {
+          "id": "abap",
+          "name_zh": "ABAP"
+        },
+        {
+          "id": "abap-cds",
+          "name_zh": "ABAP CDS"
+        },
+        {
+          "id": "actionscript",
+          "name_zh": "ActionScript"
+        },
+        {
+          "id": "ada",
+          "name_zh": "Ada"
+        },
+        {
+          "id": "agda",
+          "name_zh": "Agda"
+        },
+        {
+          "id": "ags-script",
+          "name_zh": "AGS Script"
+        },
+        {
+          "id": "aidl",
+          "name_zh": "AIDL"
+        },
+        {
+          "id": "aiken",
+          "name_zh": "Aiken"
+        },
+        {
+          "id": "al",
+          "name_zh": "AL"
+        },
+        {
+          "id": "aleo",
+          "name_zh": "Aleo"
+        },
+        {
+          "id": "algol",
+          "name_zh": "ALGOL"
+        },
+        {
+          "id": "alloy",
+          "name_zh": "Alloy"
+        },
+        {
+          "id": "alpine-abuild",
+          "name_zh": "Alpine Abuild"
+        },
+        {
+          "id": "ampl",
+          "name_zh": "AMPL"
+        },
+        {
+          "id": "angelscript",
+          "name_zh": "AngelScript"
+        },
+        {
+          "id": "answer-set-programming",
+          "name_zh": "Answer Set Programming"
+        },
+        {
+          "id": "antlr",
+          "name_zh": "ANTLR"
+        },
+        {
+          "id": "apex",
+          "name_zh": "Apex"
+        },
+        {
+          "id": "apl",
+          "name_zh": "APL"
+        },
+        {
+          "id": "apollo-guidance-computer",
+          "name_zh": "Apollo Guidance Computer"
+        },
+        {
+          "id": "applescript",
+          "name_zh": "AppleScript"
+        },
+        {
+          "id": "arc",
+          "name_zh": "Arc"
+        },
+        {
+          "id": "arkts",
+          "name_zh": "ArkTS"
+        },
+        {
+          "id": "arm-assembly",
+          "name_zh": "ARM Assembly"
+        },
+        {
+          "id": "asl",
+          "name_zh": "ASL"
+        },
+        {
+          "id": "asp-net",
+          "name_zh": "ASP.NET"
+        },
+        {
+          "id": "aspectj",
+          "name_zh": "AspectJ"
+        },
+        {
+          "id": "asymptote",
+          "name_zh": "Asymptote"
+        },
+        {
+          "id": "ats",
+          "name_zh": "ATS"
+        },
+        {
+          "id": "augeas",
+          "name_zh": "Augeas"
+        },
+        {
+          "id": "autohotkey",
+          "name_zh": "AutoHotkey"
+        },
+        {
+          "id": "autoit",
+          "name_zh": "AutoIt"
+        },
+        {
+          "id": "avisynth",
+          "name_zh": "AviSynth"
+        },
+        {
+          "id": "awk",
+          "name_zh": "Awk"
+        },
+        {
+          "id": "b",
+          "name_zh": "B"
+        },
+        {
+          "id": "b-formal-method",
+          "name_zh": "B (Formal Method)"
+        },
+        {
+          "id": "b4x",
+          "name_zh": "B4X"
+        },
+        {
+          "id": "ballerina",
+          "name_zh": "Ballerina"
+        },
+        {
+          "id": "baml",
+          "name_zh": "BAML"
+        },
+        {
+          "id": "basic",
+          "name_zh": "BASIC"
+        },
+        {
+          "id": "batchfile",
+          "name_zh": "Batchfile"
+        },
+        {
+          "id": "bbc-basic",
+          "name_zh": "BBC BASIC"
+        },
+        {
+          "id": "beef",
+          "name_zh": "Beef"
+        },
+        {
+          "id": "befunge",
+          "name_zh": "Befunge"
+        },
+        {
+          "id": "bend",
+          "name_zh": "Bend"
+        },
+        {
+          "id": "berry",
+          "name_zh": "Berry"
+        },
+        {
+          "id": "bibtex-style",
+          "name_zh": "BibTeX Style"
+        },
+        {
+          "id": "bicep",
+          "name_zh": "Bicep"
+        },
+        {
+          "id": "bison",
+          "name_zh": "Bison"
+        },
+        {
+          "id": "bitbake",
+          "name_zh": "BitBake"
+        },
+        {
+          "id": "blitzbasic",
+          "name_zh": "BlitzBasic"
+        },
+        {
+          "id": "blitzmax",
+          "name_zh": "BlitzMax"
+        },
+        {
+          "id": "bluespec",
+          "name_zh": "Bluespec"
+        },
+        {
+          "id": "bluespec-bh",
+          "name_zh": "Bluespec BH"
+        },
+        {
+          "id": "boo",
+          "name_zh": "Boo"
+        },
+        {
+          "id": "boogie",
+          "name_zh": "Boogie"
+        },
+        {
+          "id": "bqn",
+          "name_zh": "BQN"
+        },
+        {
+          "id": "brainfuck",
+          "name_zh": "Brainfuck"
+        },
+        {
+          "id": "brighterscript",
+          "name_zh": "BrighterScript"
+        },
+        {
+          "id": "brightscript",
+          "name_zh": "Brightscript"
+        },
+        {
+          "id": "c2hs-haskell",
+          "name_zh": "C2hs Haskell"
+        },
+        {
+          "id": "c3",
+          "name_zh": "C3"
+        },
+        {
+          "id": "cadence",
+          "name_zh": "Cadence"
+        },
+        {
+          "id": "cairo",
+          "name_zh": "Cairo"
+        },
+        {
+          "id": "cairo-zero",
+          "name_zh": "Cairo Zero"
+        },
+        {
+          "id": "cameligo",
+          "name_zh": "CameLIGO"
+        },
+        {
+          "id": "cangjie",
+          "name_zh": "Cangjie"
+        },
+        {
+          "id": "cap-cds",
+          "name_zh": "CAP CDS"
+        },
+        {
+          "id": "cap-n-proto",
+          "name_zh": "Cap'n Proto"
+        },
+        {
+          "id": "carbon",
+          "name_zh": "Carbon"
+        },
+        {
+          "id": "cartocss",
+          "name_zh": "CartoCSS"
+        },
+        {
+          "id": "cedar",
+          "name_zh": "Cedar"
+        },
+        {
+          "id": "ceylon",
+          "name_zh": "Ceylon"
+        },
+        {
+          "id": "chapel",
+          "name_zh": "Chapel"
+        },
+        {
+          "id": "charity",
+          "name_zh": "Charity"
+        },
+        {
+          "id": "chuck",
+          "name_zh": "ChucK"
+        },
+        {
+          "id": "circom",
+          "name_zh": "Circom"
+        },
+        {
+          "id": "cirru",
+          "name_zh": "Cirru"
+        },
+        {
+          "id": "clarion",
+          "name_zh": "Clarion"
+        },
+        {
+          "id": "clarity",
+          "name_zh": "Clarity"
+        },
+        {
+          "id": "classic-asp",
+          "name_zh": "Classic ASP"
+        },
+        {
+          "id": "clean",
+          "name_zh": "Clean"
+        },
+        {
+          "id": "click",
+          "name_zh": "Click"
+        },
+        {
+          "id": "clips",
+          "name_zh": "CLIPS"
+        },
+        {
+          "id": "clle",
+          "name_zh": "CLLE"
+        },
+        {
+          "id": "clojure",
+          "name_zh": "Clojure"
+        },
+        {
+          "id": "clue",
+          "name_zh": "Clue"
+        },
+        {
+          "id": "cmake",
+          "name_zh": "CMake"
+        },
+        {
+          "id": "cobol",
+          "name_zh": "COBOL"
+        },
+        {
+          "id": "codeql",
+          "name_zh": "CodeQL"
+        },
+        {
+          "id": "coffeescript",
+          "name_zh": "CoffeeScript"
+        },
+        {
+          "id": "coldfusion",
+          "name_zh": "ColdFusion"
+        },
+        {
+          "id": "coldfusion-cfc",
+          "name_zh": "ColdFusion CFC"
+        },
+        {
+          "id": "common-lisp",
+          "name_zh": "Common Lisp"
+        },
+        {
+          "id": "common-workflow-language",
+          "name_zh": "Common Workflow Language"
+        },
+        {
+          "id": "compact",
+          "name_zh": "Compact"
+        },
+        {
+          "id": "component-pascal",
+          "name_zh": "Component Pascal"
+        },
+        {
+          "id": "cool",
+          "name_zh": "Cool"
+        },
+        {
+          "id": "cql",
+          "name_zh": "CQL"
+        },
+        {
+          "id": "crystal",
+          "name_zh": "Crystal"
+        },
+        {
+          "id": "csharp",
+          "name_zh": "C#"
+        },
+        {
+          "id": "csound",
+          "name_zh": "Csound"
+        },
+        {
+          "id": "csound-document",
+          "name_zh": "Csound Document"
+        },
+        {
+          "id": "csound-score",
+          "name_zh": "Csound Score"
+        },
+        {
+          "id": "cuda",
+          "name_zh": "Cuda"
+        },
+        {
+          "id": "cue",
+          "name_zh": "CUE"
+        },
+        {
+          "id": "curry",
+          "name_zh": "Curry"
+        },
+        {
+          "id": "cweb",
+          "name_zh": "CWeb"
+        },
+        {
+          "id": "cycript",
+          "name_zh": "Cycript"
+        },
+        {
+          "id": "cypher",
+          "name_zh": "Cypher"
+        },
+        {
+          "id": "d",
+          "name_zh": "D"
+        },
+        {
+          "id": "dafny",
+          "name_zh": "Dafny"
+        },
+        {
+          "id": "dart",
+          "name_zh": "Dart"
+        },
+        {
+          "id": "daslang",
+          "name_zh": "Daslang"
+        },
+        {
+          "id": "dataflex",
+          "name_zh": "DataFlex"
+        },
+        {
+          "id": "dataweave",
+          "name_zh": "DataWeave"
+        },
+        {
+          "id": "dax",
+          "name_zh": "DAX"
+        },
+        {
+          "id": "denizenscript",
+          "name_zh": "DenizenScript"
+        },
+        {
+          "id": "device-modeling-language",
+          "name_zh": "Device Modeling Language"
+        },
+        {
+          "id": "dhall",
+          "name_zh": "Dhall"
+        },
+        {
+          "id": "digital-command-language",
+          "name_zh": "DIGITAL Command Language"
+        },
+        {
+          "id": "dm",
+          "name_zh": "DM"
+        },
+        {
+          "id": "dockerfile",
+          "name_zh": "Dockerfile"
+        },
+        {
+          "id": "dogescript",
+          "name_zh": "Dogescript"
+        },
+        {
+          "id": "dtrace",
+          "name_zh": "DTrace"
+        },
+        {
+          "id": "dune",
+          "name_zh": "Dune"
+        },
+        {
+          "id": "dylan",
+          "name_zh": "Dylan"
+        },
+        {
+          "id": "e",
+          "name_zh": "E"
+        },
+        {
+          "id": "earthly",
+          "name_zh": "Earthly"
+        },
+        {
+          "id": "easycrypt",
+          "name_zh": "EasyCrypt"
+        },
+        {
+          "id": "ec",
+          "name_zh": "eC"
+        },
+        {
+          "id": "ecl",
+          "name_zh": "ECL"
+        },
+        {
+          "id": "eclipse",
+          "name_zh": "ECLiPSe"
+        },
+        {
+          "id": "edgeql",
+          "name_zh": "EdgeQL"
+        },
+        {
+          "id": "eiffel",
+          "name_zh": "Eiffel"
+        },
+        {
+          "id": "elixir",
+          "name_zh": "Elixir"
+        },
+        {
+          "id": "elm",
+          "name_zh": "Elm"
+        },
+        {
+          "id": "elvish",
+          "name_zh": "Elvish"
+        },
+        {
+          "id": "elvish-transcript",
+          "name_zh": "Elvish Transcript"
+        },
+        {
+          "id": "emacs-lisp",
+          "name_zh": "Emacs Lisp"
+        },
+        {
+          "id": "emberscript",
+          "name_zh": "EmberScript"
+        },
+        {
+          "id": "eq",
+          "name_zh": "EQ"
+        },
+        {
+          "id": "erlang",
+          "name_zh": "Erlang"
+        },
+        {
+          "id": "euphoria",
+          "name_zh": "Euphoria"
+        },
+        {
+          "id": "f",
+          "name_zh": "F*"
+        },
+        {
+          "id": "factor",
+          "name_zh": "Factor"
+        },
+        {
+          "id": "fancy",
+          "name_zh": "Fancy"
+        },
+        {
+          "id": "fantom",
+          "name_zh": "Fantom"
+        },
+        {
+          "id": "faust",
+          "name_zh": "Faust"
+        },
+        {
+          "id": "fennel",
+          "name_zh": "Fennel"
+        },
+        {
+          "id": "filebench-wml",
+          "name_zh": "Filebench WML"
+        },
+        {
+          "id": "filterscript",
+          "name_zh": "Filterscript"
+        },
+        {
+          "id": "firrtl",
+          "name_zh": "FIRRTL"
+        },
+        {
+          "id": "fish",
+          "name_zh": "fish"
+        },
+        {
+          "id": "flix",
+          "name_zh": "Flix"
+        },
+        {
+          "id": "fluent",
+          "name_zh": "Fluent"
+        },
+        {
+          "id": "flux",
+          "name_zh": "FLUX"
+        },
+        {
+          "id": "forth",
+          "name_zh": "Forth"
+        },
+        {
+          "id": "fortran-free-form",
+          "name_zh": "Fortran Free Form"
+        },
+        {
+          "id": "fpp",
+          "name_zh": "FPP"
+        },
+        {
+          "id": "freebasic",
+          "name_zh": "FreeBASIC"
+        },
+        {
+          "id": "freemarker",
+          "name_zh": "FreeMarker"
+        },
+        {
+          "id": "frege",
+          "name_zh": "Frege"
+        },
+        {
+          "id": "fsharp",
+          "name_zh": "F#"
+        },
+        {
+          "id": "futhark",
+          "name_zh": "Futhark"
+        },
+        {
+          "id": "g-code",
+          "name_zh": "G-code"
+        },
+        {
+          "id": "game-maker-language",
+          "name_zh": "Game Maker Language"
+        },
+        {
+          "id": "gaml",
+          "name_zh": "GAML"
+        },
+        {
+          "id": "gams",
+          "name_zh": "GAMS"
+        },
+        {
+          "id": "gap",
+          "name_zh": "GAP"
+        },
+        {
+          "id": "gcc-machine-description",
+          "name_zh": "GCC Machine Description"
+        },
+        {
+          "id": "gdb",
+          "name_zh": "GDB"
+        },
+        {
+          "id": "gdscript",
+          "name_zh": "GDScript"
+        },
+        {
+          "id": "gdshader",
+          "name_zh": "GDShader"
+        },
+        {
+          "id": "genero-4gl",
+          "name_zh": "Genero 4gl"
+        },
+        {
+          "id": "genie",
+          "name_zh": "Genie"
+        },
+        {
+          "id": "genshi",
+          "name_zh": "Genshi"
+        },
+        {
+          "id": "gentoo-ebuild",
+          "name_zh": "Gentoo Ebuild"
+        },
+        {
+          "id": "gentoo-eclass",
+          "name_zh": "Gentoo Eclass"
+        },
+        {
+          "id": "gherkin",
+          "name_zh": "Gherkin"
+        },
+        {
+          "id": "gleam",
+          "name_zh": "Gleam"
+        },
+        {
+          "id": "glimmer-js",
+          "name_zh": "Glimmer JS"
+        },
+        {
+          "id": "glimmer-ts",
+          "name_zh": "Glimmer TS"
+        },
+        {
+          "id": "glsl",
+          "name_zh": "GLSL"
+        },
+        {
+          "id": "glyph",
+          "name_zh": "Glyph"
+        },
+        {
+          "id": "gno",
+          "name_zh": "Gno"
+        },
+        {
+          "id": "gnuplot",
+          "name_zh": "Gnuplot"
+        },
+        {
+          "id": "golo",
+          "name_zh": "Golo"
+        },
+        {
+          "id": "goose",
+          "name_zh": "Goose"
+        },
+        {
+          "id": "gosu",
+          "name_zh": "Gosu"
+        },
+        {
+          "id": "grace",
+          "name_zh": "Grace"
+        },
+        {
+          "id": "grammatical-framework",
+          "name_zh": "Grammatical Framework"
+        },
+        {
+          "id": "groovy",
+          "name_zh": "Groovy"
+        },
+        {
+          "id": "groovy-server-pages",
+          "name_zh": "Groovy Server Pages"
+        },
+        {
+          "id": "gsc",
+          "name_zh": "GSC"
+        },
+        {
+          "id": "hack",
+          "name_zh": "Hack"
+        },
+        {
+          "id": "harbour",
+          "name_zh": "Harbour"
+        },
+        {
+          "id": "hare",
+          "name_zh": "Hare"
+        },
+        {
+          "id": "haskell",
+          "name_zh": "Haskell"
+        },
+        {
+          "id": "haxe",
+          "name_zh": "Haxe"
+        },
+        {
+          "id": "hcl",
+          "name_zh": "HCL"
+        },
+        {
+          "id": "hip",
+          "name_zh": "HIP"
+        },
+        {
+          "id": "hiveql",
+          "name_zh": "HiveQL"
+        },
+        {
+          "id": "hlasm",
+          "name_zh": "HLASM"
+        },
+        {
+          "id": "hlsl",
+          "name_zh": "HLSL"
+        },
+        {
+          "id": "holyc",
+          "name_zh": "HolyC"
+        },
+        {
+          "id": "hoon",
+          "name_zh": "hoon"
+        },
+        {
+          "id": "hurl",
+          "name_zh": "Hurl"
+        },
+        {
+          "id": "hy",
+          "name_zh": "Hy"
+        },
+        {
+          "id": "hyphy",
+          "name_zh": "HyPhy"
+        },
+        {
+          "id": "idl",
+          "name_zh": "IDL"
+        },
+        {
+          "id": "idris",
+          "name_zh": "Idris"
+        },
+        {
+          "id": "igor-pro",
+          "name_zh": "IGOR Pro"
+        },
+        {
+          "id": "il-assembly",
+          "name_zh": "IL Assembly"
+        },
+        {
+          "id": "imagej-macro",
+          "name_zh": "ImageJ Macro"
+        },
+        {
+          "id": "imba",
+          "name_zh": "Imba"
+        },
+        {
+          "id": "imhex-pattern-language",
+          "name_zh": "ImHex Pattern Language"
+        },
+        {
+          "id": "inform-7",
+          "name_zh": "Inform 7"
+        },
+        {
+          "id": "ink",
+          "name_zh": "Ink"
+        },
+        {
+          "id": "inno-setup",
+          "name_zh": "Inno Setup"
+        },
+        {
+          "id": "io",
+          "name_zh": "Io"
+        },
+        {
+          "id": "ioke",
+          "name_zh": "Ioke"
+        },
+        {
+          "id": "isabelle",
+          "name_zh": "Isabelle"
+        },
+        {
+          "id": "isabelle-root",
+          "name_zh": "Isabelle ROOT"
+        },
+        {
+          "id": "ispc",
+          "name_zh": "ISPC"
+        },
+        {
+          "id": "j",
+          "name_zh": "J"
+        },
+        {
+          "id": "jac",
+          "name_zh": "Jac"
+        },
+        {
+          "id": "jai",
+          "name_zh": "Jai"
+        },
+        {
+          "id": "janet",
+          "name_zh": "Janet"
+        },
+        {
+          "id": "jasmin",
+          "name_zh": "Jasmin"
+        },
+        {
+          "id": "jass",
+          "name_zh": "JASS"
+        },
+        {
+          "id": "java-server-pages",
+          "name_zh": "Java Server Pages"
+        },
+        {
+          "id": "java-template-engine",
+          "name_zh": "Java Template Engine"
+        },
+        {
+          "id": "javascript-erb",
+          "name_zh": "JavaScript+ERB"
+        },
+        {
+          "id": "jcl",
+          "name_zh": "JCL"
+        },
+        {
+          "id": "jetbrains-mps",
+          "name_zh": "JetBrains MPS"
+        },
+        {
+          "id": "jflex",
+          "name_zh": "JFlex"
+        },
+        {
+          "id": "jison",
+          "name_zh": "Jison"
+        },
+        {
+          "id": "jison-lex",
+          "name_zh": "Jison Lex"
+        },
+        {
+          "id": "jolie",
+          "name_zh": "Jolie"
+        },
+        {
+          "id": "jq",
+          "name_zh": "jq"
+        },
+        {
+          "id": "jsoniq",
+          "name_zh": "JSONiq"
+        },
+        {
+          "id": "jsonnet",
+          "name_zh": "Jsonnet"
+        },
+        {
+          "id": "julia",
+          "name_zh": "Julia"
+        },
+        {
+          "id": "julia-repl",
+          "name_zh": "Julia REPL"
+        },
+        {
+          "id": "just",
+          "name_zh": "Just"
+        },
+        {
+          "id": "kaitai-struct",
+          "name_zh": "Kaitai Struct"
+        },
+        {
+          "id": "kakounescript",
+          "name_zh": "KakouneScript"
+        },
+        {
+          "id": "kcl",
+          "name_zh": "KCL"
+        },
+        {
+          "id": "kerboscript",
+          "name_zh": "KerboScript"
+        },
+        {
+          "id": "kerml",
+          "name_zh": "KerML"
+        },
+        {
+          "id": "kframework",
+          "name_zh": "KFramework"
+        },
+        {
+          "id": "koka",
+          "name_zh": "Koka"
+        },
+        {
+          "id": "kolmafia-ash",
+          "name_zh": "KoLmafia ASH"
+        },
+        {
+          "id": "kotlin",
+          "name_zh": "Kotlin"
+        },
+        {
+          "id": "krl",
+          "name_zh": "KRL"
+        },
+        {
+          "id": "labview",
+          "name_zh": "LabVIEW"
+        },
+        {
+          "id": "lambdapi",
+          "name_zh": "Lambdapi"
+        },
+        {
+          "id": "langium",
+          "name_zh": "Langium"
+        },
+        {
+          "id": "lasso",
+          "name_zh": "Lasso"
+        },
+        {
+          "id": "lean",
+          "name_zh": "Lean"
+        },
+        {
+          "id": "lean-4",
+          "name_zh": "Lean 4"
+        },
+        {
+          "id": "leo",
+          "name_zh": "Leo"
+        },
+        {
+          "id": "lex",
+          "name_zh": "Lex"
+        },
+        {
+          "id": "lfe",
+          "name_zh": "LFE"
+        },
+        {
+          "id": "ligolang",
+          "name_zh": "LigoLANG"
+        },
+        {
+          "id": "lilypond",
+          "name_zh": "LilyPond"
+        },
+        {
+          "id": "limbo",
+          "name_zh": "Limbo"
+        },
+        {
+          "id": "linear-programming",
+          "name_zh": "Linear Programming"
+        },
+        {
+          "id": "linker-script",
+          "name_zh": "Linker Script"
+        },
+        {
+          "id": "liquidsoap",
+          "name_zh": "Liquidsoap"
+        },
+        {
+          "id": "literate-agda",
+          "name_zh": "Literate Agda"
+        },
+        {
+          "id": "literate-coffeescript",
+          "name_zh": "Literate CoffeeScript"
+        },
+        {
+          "id": "literate-haskell",
+          "name_zh": "Literate Haskell"
+        },
+        {
+          "id": "livecode-script",
+          "name_zh": "LiveCode Script"
+        },
+        {
+          "id": "livescript",
+          "name_zh": "LiveScript"
+        },
+        {
+          "id": "llvm",
+          "name_zh": "LLVM"
+        },
+        {
+          "id": "llvm-tablegen",
+          "name_zh": "LLVM TableGen"
+        },
+        {
+          "id": "lobster",
+          "name_zh": "Lobster"
+        },
+        {
+          "id": "logos",
+          "name_zh": "Logos"
+        },
+        {
+          "id": "logtalk",
+          "name_zh": "Logtalk"
+        },
+        {
+          "id": "lolcode",
+          "name_zh": "LOLCODE"
+        },
+        {
+          "id": "lookml",
+          "name_zh": "LookML"
+        },
+        {
+          "id": "loomscript",
+          "name_zh": "LoomScript"
+        },
+        {
+          "id": "lsfusion",
+          "name_zh": "lsFusion"
+        },
+        {
+          "id": "lsl",
+          "name_zh": "LSL"
+        },
+        {
+          "id": "lua",
+          "name_zh": "Lua"
+        },
+        {
+          "id": "luau",
+          "name_zh": "Luau"
+        },
+        {
+          "id": "lumerical-script",
+          "name_zh": "Lumerical Script"
+        },
+        {
+          "id": "m",
+          "name_zh": "M"
+        },
+        {
+          "id": "m4",
+          "name_zh": "M4"
+        },
+        {
+          "id": "m4sugar",
+          "name_zh": "M4Sugar"
+        },
+        {
+          "id": "macaulay2",
+          "name_zh": "Macaulay2"
+        },
+        {
+          "id": "makefile",
+          "name_zh": "Makefile"
+        },
+        {
+          "id": "mako",
+          "name_zh": "Mako"
+        },
+        {
+          "id": "maple",
+          "name_zh": "Maple"
+        },
+        {
+          "id": "mathematical-programming-system",
+          "name_zh": "Mathematical Programming System"
+        },
+        {
+          "id": "matlab",
+          "name_zh": "MATLAB"
+        },
+        {
+          "id": "max",
+          "name_zh": "Max"
+        },
+        {
+          "id": "maxscript",
+          "name_zh": "MAXScript"
+        },
+        {
+          "id": "mcfunction",
+          "name_zh": "mcfunction"
+        },
+        {
+          "id": "mercury",
+          "name_zh": "Mercury"
+        },
+        {
+          "id": "meson",
+          "name_zh": "Meson"
+        },
+        {
+          "id": "metafont",
+          "name_zh": "METAFONT"
+        },
+        {
+          "id": "metal",
+          "name_zh": "Metal"
+        },
+        {
+          "id": "metapost",
+          "name_zh": "MetaPost"
+        },
+        {
+          "id": "metta",
+          "name_zh": "MeTTa"
+        },
+        {
+          "id": "minid",
+          "name_zh": "MiniD"
+        },
+        {
+          "id": "miniscript",
+          "name_zh": "MiniScript"
+        },
+        {
+          "id": "minizinc",
+          "name_zh": "MiniZinc"
+        },
+        {
+          "id": "mint",
+          "name_zh": "Mint"
+        },
+        {
+          "id": "mirah",
+          "name_zh": "Mirah"
+        },
+        {
+          "id": "mirc-script",
+          "name_zh": "mIRC Script"
+        },
+        {
+          "id": "mlir",
+          "name_zh": "MLIR"
+        },
+        {
+          "id": "modelica",
+          "name_zh": "Modelica"
+        },
+        {
+          "id": "modula-2",
+          "name_zh": "Modula-2"
+        },
+        {
+          "id": "modula-3",
+          "name_zh": "Modula-3"
+        },
+        {
+          "id": "module-management-system",
+          "name_zh": "Module Management System"
+        },
+        {
+          "id": "mojo",
+          "name_zh": "Mojo"
+        },
+        {
+          "id": "monkey",
+          "name_zh": "Monkey"
+        },
+        {
+          "id": "monkey-c",
+          "name_zh": "Monkey C"
+        },
+        {
+          "id": "moocode",
+          "name_zh": "Moocode"
+        },
+        {
+          "id": "moonbit",
+          "name_zh": "MoonBit"
+        },
+        {
+          "id": "moonscript",
+          "name_zh": "MoonScript"
+        },
+        {
+          "id": "motoko",
+          "name_zh": "Motoko"
+        },
+        {
+          "id": "motorola-68k-assembly",
+          "name_zh": "Motorola 68K Assembly"
+        },
+        {
+          "id": "move",
+          "name_zh": "Move"
+        },
+        {
+          "id": "mql4",
+          "name_zh": "MQL4"
+        },
+        {
+          "id": "mql5",
+          "name_zh": "MQL5"
+        },
+        {
+          "id": "muf",
+          "name_zh": "MUF"
+        },
+        {
+          "id": "mupad",
+          "name_zh": "mupad"
+        },
+        {
+          "id": "myghty",
+          "name_zh": "Myghty"
+        },
+        {
+          "id": "nasal",
+          "name_zh": "Nasal"
+        },
+        {
+          "id": "nasl",
+          "name_zh": "NASL"
+        },
+        {
+          "id": "ncl",
+          "name_zh": "NCL"
+        },
+        {
+          "id": "nearley",
+          "name_zh": "Nearley"
+        },
+        {
+          "id": "nemerle",
+          "name_zh": "Nemerle"
+        },
+        {
+          "id": "nesc",
+          "name_zh": "nesC"
+        },
+        {
+          "id": "netlinx",
+          "name_zh": "NetLinx"
+        },
+        {
+          "id": "netlinx-erb",
+          "name_zh": "NetLinx+ERB"
+        },
+        {
+          "id": "netlogo",
+          "name_zh": "NetLogo"
+        },
+        {
+          "id": "newlisp",
+          "name_zh": "NewLisp"
+        },
+        {
+          "id": "nextflow",
+          "name_zh": "Nextflow"
+        },
+        {
+          "id": "nickel",
+          "name_zh": "Nickel"
+        },
+        {
+          "id": "nim",
+          "name_zh": "Nim"
+        },
+        {
+          "id": "nit",
+          "name_zh": "Nit"
+        },
+        {
+          "id": "nix",
+          "name_zh": "Nix"
+        },
+        {
+          "id": "nmodl",
+          "name_zh": "NMODL"
+        },
+        {
+          "id": "noir",
+          "name_zh": "Noir"
+        },
+        {
+          "id": "nsis",
+          "name_zh": "NSIS"
+        },
+        {
+          "id": "nu",
+          "name_zh": "Nu"
+        },
+        {
+          "id": "numpy",
+          "name_zh": "NumPy"
+        },
+        {
+          "id": "nushell",
+          "name_zh": "Nushell"
+        },
+        {
+          "id": "nwscript",
+          "name_zh": "NWScript"
+        },
+        {
+          "id": "oberon",
+          "name_zh": "Oberon"
+        },
+        {
+          "id": "objective-c",
+          "name_zh": "Objective-C"
+        },
+        {
+          "id": "objective-cpp",
+          "name_zh": "Objective-C++"
+        },
+        {
+          "id": "objective-j",
+          "name_zh": "Objective-J"
+        },
+        {
+          "id": "objectscript",
+          "name_zh": "ObjectScript"
+        },
+        {
+          "id": "ocaml",
+          "name_zh": "OCaml"
+        },
+        {
+          "id": "odin",
+          "name_zh": "Odin"
+        },
+        {
+          "id": "omgrofl",
+          "name_zh": "Omgrofl"
+        },
+        {
+          "id": "omnetpp-msg",
+          "name_zh": "OMNeT++ MSG"
+        },
+        {
+          "id": "omnetpp-ned",
+          "name_zh": "OMNeT++ NED"
+        },
+        {
+          "id": "ooc",
+          "name_zh": "ooc"
+        },
+        {
+          "id": "opa",
+          "name_zh": "Opa"
+        },
+        {
+          "id": "opal",
+          "name_zh": "Opal"
+        },
+        {
+          "id": "open-policy-agent",
+          "name_zh": "Open Policy Agent"
+        },
+        {
+          "id": "opencl",
+          "name_zh": "OpenCL"
+        },
+        {
+          "id": "openedge-abl",
+          "name_zh": "OpenEdge ABL"
+        },
+        {
+          "id": "openqasm",
+          "name_zh": "OpenQASM"
+        },
+        {
+          "id": "openrc-runscript",
+          "name_zh": "OpenRC runscript"
+        },
+        {
+          "id": "openscad",
+          "name_zh": "OpenSCAD"
+        },
+        {
+          "id": "overpassql",
+          "name_zh": "OverpassQL"
+        },
+        {
+          "id": "overpy",
+          "name_zh": "OverPy"
+        },
+        {
+          "id": "ox",
+          "name_zh": "Ox"
+        },
+        {
+          "id": "oxygene",
+          "name_zh": "Oxygene"
+        },
+        {
+          "id": "oz",
+          "name_zh": "Oz"
+        },
+        {
+          "id": "p4",
+          "name_zh": "P4"
+        },
+        {
+          "id": "pact",
+          "name_zh": "Pact"
+        },
+        {
+          "id": "pan",
+          "name_zh": "Pan"
+        },
+        {
+          "id": "papyrus",
+          "name_zh": "Papyrus"
+        },
+        {
+          "id": "parrot",
+          "name_zh": "Parrot"
+        },
+        {
+          "id": "parrot-assembly",
+          "name_zh": "Parrot Assembly"
+        },
+        {
+          "id": "parrot-internal-representation",
+          "name_zh": "Parrot Internal Representation"
+        },
+        {
+          "id": "pascal",
+          "name_zh": "Pascal"
+        },
+        {
+          "id": "pawn",
+          "name_zh": "Pawn"
+        },
+        {
+          "id": "pddl",
+          "name_zh": "PDDL"
+        },
+        {
+          "id": "peg-js",
+          "name_zh": "PEG.js"
+        },
+        {
+          "id": "pep8",
+          "name_zh": "Pep8"
+        },
+        {
+          "id": "perl",
+          "name_zh": "Perl"
+        },
+        {
+          "id": "php",
+          "name_zh": "PHP"
+        },
+        {
+          "id": "picolisp",
+          "name_zh": "PicoLisp"
+        },
+        {
+          "id": "piglatin",
+          "name_zh": "PigLatin"
+        },
+        {
+          "id": "pike",
+          "name_zh": "Pike"
+        },
+        {
+          "id": "pkl",
+          "name_zh": "Pkl"
+        },
+        {
+          "id": "pl-i",
+          "name_zh": "PL/I"
+        },
+        {
+          "id": "plpgsql",
+          "name_zh": "PLpgSQL"
+        },
+        {
+          "id": "plsql",
+          "name_zh": "PLSQL"
+        },
+        {
+          "id": "pogoscript",
+          "name_zh": "PogoScript"
+        },
+        {
+          "id": "polar",
+          "name_zh": "Polar"
+        },
+        {
+          "id": "pony",
+          "name_zh": "Pony"
+        },
+        {
+          "id": "portugol",
+          "name_zh": "Portugol"
+        },
+        {
+          "id": "pov-ray-sdl",
+          "name_zh": "POV-Ray SDL"
+        },
+        {
+          "id": "power-query",
+          "name_zh": "Power Query"
+        },
+        {
+          "id": "powerbuilder",
+          "name_zh": "PowerBuilder"
+        },
+        {
+          "id": "powershell",
+          "name_zh": "PowerShell"
+        },
+        {
+          "id": "praat",
+          "name_zh": "Praat"
+        },
+        {
+          "id": "pro-c",
+          "name_zh": "Pro*C"
+        },
+        {
+          "id": "processing",
+          "name_zh": "Processing"
+        },
+        {
+          "id": "procfile",
+          "name_zh": "Procfile"
+        },
+        {
+          "id": "prolog",
+          "name_zh": "Prolog"
+        },
+        {
+          "id": "promela",
+          "name_zh": "Promela"
+        },
+        {
+          "id": "propeller-spin",
+          "name_zh": "Propeller Spin"
+        },
+        {
+          "id": "puppet",
+          "name_zh": "Puppet"
+        },
+        {
+          "id": "purebasic",
+          "name_zh": "PureBasic"
+        },
+        {
+          "id": "purescript",
+          "name_zh": "PureScript"
+        },
+        {
+          "id": "pyret",
+          "name_zh": "Pyret"
+        },
+        {
+          "id": "python-console",
+          "name_zh": "Python console"
+        },
+        {
+          "id": "q",
+          "name_zh": "q"
+        },
+        {
+          "id": "qmake",
+          "name_zh": "QMake"
+        },
+        {
+          "id": "qml",
+          "name_zh": "QML"
+        },
+        {
+          "id": "qsharp",
+          "name_zh": "Q#"
+        },
+        {
+          "id": "qt-script",
+          "name_zh": "Qt Script"
+        },
+        {
+          "id": "quake",
+          "name_zh": "Quake"
+        },
+        {
+          "id": "quakec",
+          "name_zh": "QuakeC"
+        },
+        {
+          "id": "quickbasic",
+          "name_zh": "QuickBASIC"
+        },
+        {
+          "id": "quint",
+          "name_zh": "Quint"
+        },
+        {
+          "id": "r",
+          "name_zh": "R"
+        },
+        {
+          "id": "racket",
+          "name_zh": "Racket"
+        },
+        {
+          "id": "ragel",
+          "name_zh": "Ragel"
+        },
+        {
+          "id": "raku",
+          "name_zh": "Raku"
+        },
+        {
+          "id": "rascal",
+          "name_zh": "Rascal"
+        },
+        {
+          "id": "rascript",
+          "name_zh": "RAScript"
+        },
+        {
+          "id": "realbasic",
+          "name_zh": "REALbasic"
+        },
+        {
+          "id": "reason",
+          "name_zh": "Reason"
+        },
+        {
+          "id": "reasonligo",
+          "name_zh": "ReasonLIGO"
+        },
+        {
+          "id": "rebol",
+          "name_zh": "Rebol"
+        },
+        {
+          "id": "red",
+          "name_zh": "Red"
+        },
+        {
+          "id": "redcode",
+          "name_zh": "Redcode"
+        },
+        {
+          "id": "redscript",
+          "name_zh": "Redscript"
+        },
+        {
+          "id": "ren-py",
+          "name_zh": "Ren'Py"
+        },
+        {
+          "id": "renderscript",
+          "name_zh": "RenderScript"
+        },
+        {
+          "id": "rescript",
+          "name_zh": "ReScript"
+        },
+        {
+          "id": "rexx",
+          "name_zh": "REXX"
+        },
+        {
+          "id": "rez",
+          "name_zh": "Rez"
+        },
+        {
+          "id": "rhai",
+          "name_zh": "Rhai"
+        },
+        {
+          "id": "ring",
+          "name_zh": "Ring"
+        },
+        {
+          "id": "robotframework",
+          "name_zh": "RobotFramework"
+        },
+        {
+          "id": "roc",
+          "name_zh": "Roc"
+        },
+        {
+          "id": "rocq-prover",
+          "name_zh": "Rocq Prover"
+        },
+        {
+          "id": "rouge",
+          "name_zh": "Rouge"
+        },
+        {
+          "id": "routeros-script",
+          "name_zh": "RouterOS Script"
+        },
+        {
+          "id": "rpc",
+          "name_zh": "RPC"
+        },
+        {
+          "id": "rpgle",
+          "name_zh": "RPGLE"
+        },
+        {
+          "id": "ruby",
+          "name_zh": "Ruby"
+        },
+        {
+          "id": "sage",
+          "name_zh": "Sage"
+        },
+        {
+          "id": "sail",
+          "name_zh": "Sail"
+        },
+        {
+          "id": "salt",
+          "name_zh": "Salt"
+        },
+        {
+          "id": "sas",
+          "name_zh": "SAS"
+        },
+        {
+          "id": "scala",
+          "name_zh": "Scala"
+        },
+        {
+          "id": "scenic",
+          "name_zh": "Scenic"
+        },
+        {
+          "id": "scheme",
+          "name_zh": "Scheme"
+        },
+        {
+          "id": "scilab",
+          "name_zh": "Scilab"
+        },
+        {
+          "id": "sed",
+          "name_zh": "sed"
+        },
+        {
+          "id": "self",
+          "name_zh": "Self"
+        },
+        {
+          "id": "shaderlab",
+          "name_zh": "ShaderLab"
+        },
+        {
+          "id": "shellsession",
+          "name_zh": "ShellSession"
+        },
+        {
+          "id": "shen",
+          "name_zh": "Shen"
+        },
+        {
+          "id": "sieve",
+          "name_zh": "Sieve"
+        },
+        {
+          "id": "singularity",
+          "name_zh": "Singularity"
+        },
+        {
+          "id": "sip",
+          "name_zh": "SIP"
+        },
+        {
+          "id": "skip",
+          "name_zh": "Skip"
+        },
+        {
+          "id": "skript",
+          "name_zh": "Skript"
+        },
+        {
+          "id": "slang",
+          "name_zh": "Slang"
+        },
+        {
+          "id": "slash",
+          "name_zh": "Slash"
+        },
+        {
+          "id": "slice",
+          "name_zh": "Slice"
+        },
+        {
+          "id": "smali",
+          "name_zh": "Smali"
+        },
+        {
+          "id": "smalltalk",
+          "name_zh": "Smalltalk"
+        },
+        {
+          "id": "smarty",
+          "name_zh": "Smarty"
+        },
+        {
+          "id": "smithy",
+          "name_zh": "Smithy"
+        },
+        {
+          "id": "smpl",
+          "name_zh": "SmPL"
+        },
+        {
+          "id": "smt",
+          "name_zh": "SMT"
+        },
+        {
+          "id": "snakemake",
+          "name_zh": "Snakemake"
+        },
+        {
+          "id": "solidity",
+          "name_zh": "Solidity"
+        },
+        {
+          "id": "sourcepawn",
+          "name_zh": "SourcePawn"
+        },
+        {
+          "id": "sqf",
+          "name_zh": "SQF"
+        },
+        {
+          "id": "sqlpl",
+          "name_zh": "SQLPL"
+        },
+        {
+          "id": "squirrel",
+          "name_zh": "Squirrel"
+        },
+        {
+          "id": "stan",
+          "name_zh": "Stan"
+        },
+        {
+          "id": "standard-ml",
+          "name_zh": "Standard ML"
+        },
+        {
+          "id": "starlark",
+          "name_zh": "Starlark"
+        },
+        {
+          "id": "stata",
+          "name_zh": "Stata"
+        },
+        {
+          "id": "supercollider",
+          "name_zh": "SuperCollider"
+        },
+        {
+          "id": "surrealql",
+          "name_zh": "SurrealQL"
+        },
+        {
+          "id": "sway",
+          "name_zh": "Sway"
+        },
+        {
+          "id": "swift",
+          "name_zh": "Swift"
+        },
+        {
+          "id": "swig",
+          "name_zh": "SWIG"
+        },
+        {
+          "id": "sysml",
+          "name_zh": "SysML"
+        },
+        {
+          "id": "systemverilog",
+          "name_zh": "SystemVerilog"
+        },
+        {
+          "id": "tact",
+          "name_zh": "Tact"
+        },
+        {
+          "id": "talon",
+          "name_zh": "Talon"
+        },
+        {
+          "id": "tape",
+          "name_zh": "Tape"
+        },
+        {
+          "id": "tcl",
+          "name_zh": "Tcl"
+        },
+        {
+          "id": "tcsh",
+          "name_zh": "Tcsh"
+        },
+        {
+          "id": "teal",
+          "name_zh": "Teal"
+        },
+        {
+          "id": "terra",
+          "name_zh": "Terra"
+        },
+        {
+          "id": "thrift",
+          "name_zh": "Thrift"
+        },
+        {
+          "id": "ti-program",
+          "name_zh": "TI Program"
+        },
+        {
+          "id": "tl-verilog",
+          "name_zh": "TL-Verilog"
+        },
+        {
+          "id": "tla",
+          "name_zh": "TLA"
+        },
+        {
+          "id": "toit",
+          "name_zh": "Toit"
+        },
+        {
+          "id": "tolk",
+          "name_zh": "Tolk"
+        },
+        {
+          "id": "tsql",
+          "name_zh": "TSQL"
+        },
+        {
+          "id": "tsrx",
+          "name_zh": "TSRX"
+        },
+        {
+          "id": "tsx",
+          "name_zh": "TSX"
+        },
+        {
+          "id": "turing",
+          "name_zh": "Turing"
+        },
+        {
+          "id": "txl",
+          "name_zh": "TXL"
+        },
+        {
+          "id": "typespec",
+          "name_zh": "TypeSpec"
+        },
+        {
+          "id": "typst",
+          "name_zh": "Typst"
+        },
+        {
+          "id": "ucode",
+          "name_zh": "ucode"
+        },
+        {
+          "id": "uiua",
+          "name_zh": "Uiua"
+        },
+        {
+          "id": "unified-parallel-c",
+          "name_zh": "Unified Parallel C"
+        },
+        {
+          "id": "unix-assembly",
+          "name_zh": "Unix Assembly"
+        },
+        {
+          "id": "uno",
+          "name_zh": "Uno"
+        },
+        {
+          "id": "unrealscript",
+          "name_zh": "UnrealScript"
+        },
+        {
+          "id": "untyped-plutus-core",
+          "name_zh": "Untyped Plutus Core"
+        },
+        {
+          "id": "urweb",
+          "name_zh": "UrWeb"
+        },
+        {
+          "id": "v",
+          "name_zh": "V"
+        },
+        {
+          "id": "vala",
+          "name_zh": "Vala"
+        },
+        {
+          "id": "vba",
+          "name_zh": "VBA"
+        },
+        {
+          "id": "vbscript",
+          "name_zh": "VBScript"
+        },
+        {
+          "id": "vcl",
+          "name_zh": "VCL"
+        },
+        {
+          "id": "verilog",
+          "name_zh": "Verilog"
+        },
+        {
+          "id": "verse",
+          "name_zh": "Verse"
+        },
+        {
+          "id": "veryl",
+          "name_zh": "Veryl"
+        },
+        {
+          "id": "vhdl",
+          "name_zh": "VHDL"
+        },
+        {
+          "id": "vim-script",
+          "name_zh": "Vim script"
+        },
+        {
+          "id": "vim9-script",
+          "name_zh": "Vim9 Script"
+        },
+        {
+          "id": "visual-basic-6-0",
+          "name_zh": "Visual Basic 6.0"
+        },
+        {
+          "id": "visual-basic-net",
+          "name_zh": "Visual Basic .NET"
+        },
+        {
+          "id": "volt",
+          "name_zh": "Volt"
+        },
+        {
+          "id": "vyper",
+          "name_zh": "Vyper"
+        },
+        {
+          "id": "wdl",
+          "name_zh": "WDL"
+        },
+        {
+          "id": "webassembly",
+          "name_zh": "WebAssembly"
+        },
+        {
+          "id": "webidl",
+          "name_zh": "WebIDL"
+        },
+        {
+          "id": "wesl",
+          "name_zh": "WESL"
+        },
+        {
+          "id": "wgsl",
+          "name_zh": "WGSL"
+        },
+        {
+          "id": "whiley",
+          "name_zh": "Whiley"
+        },
+        {
+          "id": "wisp",
+          "name_zh": "wisp"
+        },
+        {
+          "id": "witcher-script",
+          "name_zh": "Witcher Script"
+        },
+        {
+          "id": "wolfram-language",
+          "name_zh": "Wolfram Language"
+        },
+        {
+          "id": "wollok",
+          "name_zh": "Wollok"
+        },
+        {
+          "id": "wren",
+          "name_zh": "Wren"
+        },
+        {
+          "id": "x10",
+          "name_zh": "X10"
+        },
+        {
+          "id": "xbase",
+          "name_zh": "xBase"
+        },
+        {
+          "id": "xc",
+          "name_zh": "XC"
+        },
+        {
+          "id": "xmake",
+          "name_zh": "Xmake"
+        },
+        {
+          "id": "xojo",
+          "name_zh": "Xojo"
+        },
+        {
+          "id": "xonsh",
+          "name_zh": "Xonsh"
+        },
+        {
+          "id": "xproc",
+          "name_zh": "XProc"
+        },
+        {
+          "id": "xquery",
+          "name_zh": "XQuery"
+        },
+        {
+          "id": "xs",
+          "name_zh": "XS"
+        },
+        {
+          "id": "xslt",
+          "name_zh": "XSLT"
+        },
+        {
+          "id": "xtend",
+          "name_zh": "Xtend"
+        },
+        {
+          "id": "yacc",
+          "name_zh": "Yacc"
+        },
+        {
+          "id": "yara",
+          "name_zh": "YARA"
+        },
+        {
+          "id": "yul",
+          "name_zh": "Yul"
+        },
+        {
+          "id": "zap",
+          "name_zh": "ZAP"
+        },
+        {
+          "id": "zeek",
+          "name_zh": "Zeek"
+        },
+        {
+          "id": "zenscript",
+          "name_zh": "ZenScript"
+        },
+        {
+          "id": "zephir",
+          "name_zh": "Zephir"
+        },
+        {
+          "id": "zil",
+          "name_zh": "ZIL"
+        },
+        {
+          "id": "zimpl",
+          "name_zh": "Zimpl"
+        }
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "py-cl-artificial-intelligence",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为人工智能。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Artificial Intelligence"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "machine-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-artificial-neural-networks",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为人工神经网络。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Artificial Neural Networks"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "deep-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-image-recognition",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为图像识别。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Image Recognition"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "computer-vision"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-linguistic",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为语言处理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing :: Linguistic"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "natural-language-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-visualization",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为科学可视化。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Visualization"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-visualization"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-information-analysis",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为信息分析。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Information Analysis"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-mathematics",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为数学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Mathematics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "mathematics"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-physics",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为物理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Physics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "physics"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-chemistry",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为化学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Chemistry"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "chemistry"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-astronomy",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为天文。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Astronomy"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "astronomy"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-bio-informatics",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为生物信息学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Bio-Informatics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "biology"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-computational-biology",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为计算生物学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Computational Biology"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "biology"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-gis",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为地理信息系统。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: GIS"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "geospatial"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-eda",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为电子设计自动化。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "electronics-design"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-instrument-control",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为仪器控制。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Instrument Control"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "electronics-design"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-simulations",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为仿真。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Simulations"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "simulation"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-robotics",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为机器人。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Robotics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "robotics"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-atmospheric-science",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为大气科学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Atmospheric Science"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-medical-science",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为医学应用。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Medical Science Apps."
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-image-processing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为图像处理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Image Processing"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "image-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-human-machine-interfaces",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为人机界面。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Human Machine Interfaces"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "gui-toolkit"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-protocol-translator",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为协议转换。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering :: Interface Engine/Protocol Translator"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "api-protocols"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-accounting",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为会计。",
+      "match": {
+        "classifiers": [
+          "Topic :: Office/Business :: Financial :: Accounting"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "accounting"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-financial",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为金融。",
+      "match": {
+        "classifiers": [
+          "Topic :: Office/Business :: Financial"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "finance"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-enterprise",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为企业应用。",
+      "match": {
+        "classifiers": [
+          "Topic :: Office/Business :: Enterprise"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "enterprise"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-database-engines",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为数据库引擎或服务器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Database :: Database Engines/Servers"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "database-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-database-front-ends",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为数据库前端。",
+      "match": {
+        "classifiers": [
+          "Topic :: Database :: Front-Ends"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "orm"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-indexing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为索引。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing :: Indexing"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "search-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-build-tools",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为构建工具。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Build Tools"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "build-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-code-generators",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为代码生成。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Code Generators"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "build-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-pre-processors",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为预处理器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Pre-processors"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "build-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-testing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为测试，含 BDD、Mock、测试运行器等。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Testing"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "testing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-debuggers",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为调试器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Debuggers"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "debugging-profiling"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-benchmarking",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为性能测试。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Benchmarking"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "debugging-profiling"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-quality-assurance",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为质量保证。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Quality Assurance"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "code-quality"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-documentation",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为软件开发文档。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Documentation"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-topic-documentation",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为文档。",
+      "match": {
+        "classifiers": [
+          "Topic :: Documentation"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-text-editors-documentation",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为文档编辑。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Editors :: Documentation"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-version-control",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为版本控制。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Version Control"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "version-control"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-compilers",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为编译器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Compilers"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "compilers-parsing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-interpreters",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为解释器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Interpreters"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "compilers-parsing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-parsing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为语法解析。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Parsing"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "compilers-parsing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-language-libraries",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为其他语言的库绑定。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Libraries :: Java Libraries",
+          "Topic :: Software Development :: Libraries :: Perl Modules",
+          "Topic :: Software Development :: Libraries :: PHP Classes",
+          "Topic :: Software Development :: Libraries :: Ruby Modules",
+          "Topic :: Software Development :: Libraries :: Tcl/Tk"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "language-bindings"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-logging",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为日志。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Logging"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "logging"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-wsgi-application",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为 WSGI 应用。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP :: WSGI :: Application"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-framework"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-wsgi-middleware",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为 WSGI 中间件。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP :: WSGI :: Middleware"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-framework"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-wsgi-server",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为 WSGI 或 HTTP 服务器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP :: WSGI :: Server",
+          "Topic :: Internet :: WWW/HTTP :: HTTP Servers"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-server"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-dynamic-content",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为动态内容或会话。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+          "Topic :: Internet :: WWW/HTTP :: Session"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-framework"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-browsers",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为浏览器相关。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP :: Browsers"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-scraping"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-dns",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为域名解析。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: Name Servers (DNS)"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-proxy-servers",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为代理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: Proxy Servers"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-ftp",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为文件传输。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: File Transfer Protocol (FTP)"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-networking",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为网络编程。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Networking"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-email",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为电子邮件。",
+      "match": {
+        "classifiers": [
+          "Topic :: Communications :: Email"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "email"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-xmpp",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为 XMPP。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: XMPP"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "instant-messaging"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-cryptography",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为密码学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Security :: Cryptography"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "cryptography"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-archiving",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为归档或备份。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Archiving"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "files-compression"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-filesystems",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为文件系统。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Filesystems"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "files-compression"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-file-managers",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为文件管理器。",
+      "match": {
+        "classifiers": [
+          "Topic :: Desktop Environment :: File Managers"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "files-compression"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-boot",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为系统启动。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Boot"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "deployment-ops"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-installation-setup",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为安装配置。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Installation/Setup"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "deployment-ops"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-systems-administration",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为系统管理。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Systems Administration"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "deployment-ops"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-clustering",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为集群或模拟器。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Clustering",
+          "Topic :: System :: Emulators"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "containers-virtualization"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-distributed-computing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为分布式计算。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Distributed Computing"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "cloud-platform"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-hardware",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为硬件。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Hardware",
+          "Topic :: System :: Power (UPS)"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "hardware-embedded"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-home-automation",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为家庭自动化。",
+      "match": {
+        "classifiers": [
+          "Topic :: Home Automation"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "hardware-embedded"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-embedded-software",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为嵌入式软件。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Embedded Software"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "hardware-embedded"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-monitoring",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为监控或日志分析。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Monitoring",
+          "Topic :: Internet :: Log Analysis"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "monitoring"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-operating-system",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为操作系统。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Operating System"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "system-interfaces"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-shells",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为终端。",
+      "match": {
+        "classifiers": [
+          "Topic :: System :: Shells",
+          "Topic :: Terminals"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "terminal"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-markup",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为标记语言处理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing :: Markup"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "markup"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-text-processing-general",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为通用文本处理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing :: General",
+          "Topic :: Text Processing :: Filters"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "text-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-localization",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为本地化或国际化。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: Localization",
+          "Topic :: Software Development :: Internationalization"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "encoding-i18n"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-fonts",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为字体。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing :: Fonts"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "fonts"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-graphics-capture",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为图像采集、转换、编辑或过滤。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia :: Graphics :: Capture",
+          "Topic :: Multimedia :: Graphics :: Conversion",
+          "Topic :: Multimedia :: Graphics :: Editors",
+          "Topic :: Multimedia :: Graphics :: Filters"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "image-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-graphics-3d",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为三维建模、动画或渲染。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia :: Graphics :: 3D Modeling",
+          "Topic :: Multimedia :: Graphics :: 3D Animation",
+          "Topic :: Multimedia :: Graphics :: 3D Rendering"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "3d-rendering"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-sound-audio",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为音频。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia :: Sound/Audio"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "audio"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-video",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为视频。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia :: Video"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "video"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-user-interfaces",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为用户界面或控件集。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development :: User Interfaces",
+          "Topic :: Software Development :: Widget Sets"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "gui-toolkit"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-game-engines",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为游戏引擎。",
+      "match": {
+        "classifiers": [
+          "Topic :: Games/Entertainment :: Game Engines"
+        ]
+      },
+      "result": {
+        "category": "games",
+        "topics": [
+          "game-frameworks"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-printing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为打印。",
+      "match": {
+        "classifiers": [
+          "Topic :: Printing"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "reporting"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-education-testing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为测评。",
+      "match": {
+        "classifiers": [
+          "Topic :: Education :: Testing"
+        ]
+      },
+      "result": {
+        "category": "education",
+        "topics": [
+          "assessment"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-education-cai",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为计算机辅助教学。",
+      "match": {
+        "classifiers": [
+          "Topic :: Education :: Computer Aided Instruction (CAI)"
+        ]
+      },
+      "result": {
+        "category": "education",
+        "topics": [
+          "teaching-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-chat",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为聊天。",
+      "match": {
+        "classifiers": [
+          "Topic :: Communications :: Chat"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "instant-messaging"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-conferencing",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为会议或电话。",
+      "match": {
+        "classifiers": [
+          "Topic :: Communications :: Conferencing",
+          "Topic :: Communications :: Telephony"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "audio-video-calls"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-usenet-news",
+      "ecosystem": "python",
+      "priority": 100,
+      "description": "上游声明为新闻组。",
+      "match": {
+        "classifiers": [
+          "Topic :: Communications :: Usenet News"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "feeds"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-scientific-engineering",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了科学与工程，没有更具体的方向。",
+      "match": {
+        "classifiers": [
+          "Topic :: Scientific/Engineering"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "numerical-computing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-office-business",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了办公与商业。",
+      "match": {
+        "classifiers": [
+          "Topic :: Office/Business"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "enterprise"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-database",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了数据库。",
+      "match": {
+        "classifiers": [
+          "Topic :: Database"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "database-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-software-development",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了软件开发。",
+      "match": {
+        "classifiers": [
+          "Topic :: Software Development"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-www-http",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了 WWW/HTTP。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet :: WWW/HTTP"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-internet",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了互联网。",
+      "match": {
+        "classifiers": [
+          "Topic :: Internet"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-security",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了安全。",
+      "match": {
+        "classifiers": [
+          "Topic :: Security"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-system",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了系统。",
+      "match": {
+        "classifiers": [
+          "Topic :: System"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "system-interfaces"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-text-processing",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了文本处理。",
+      "match": {
+        "classifiers": [
+          "Topic :: Text Processing"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "text-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-communications",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了通信。",
+      "match": {
+        "classifiers": [
+          "Topic :: Communications"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-games-entertainment",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了游戏与娱乐。",
+      "match": {
+        "classifiers": [
+          "Topic :: Games/Entertainment"
+        ]
+      },
+      "result": {
+        "category": "games",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-education",
+      "ecosystem": "python",
+      "priority": 30,
+      "description": "上游只声明了教育。",
+      "match": {
+        "classifiers": [
+          "Topic :: Education"
+        ]
+      },
+      "result": {
+        "category": "education",
+        "topics": [
+          "teaching-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-graphics",
+      "ecosystem": "python",
+      "priority": 20,
+      "description": "上游只声明了图形。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia :: Graphics"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "image-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-cl-multimedia",
+      "ecosystem": "python",
+      "priority": 20,
+      "description": "上游只声明了多媒体。",
+      "match": {
+        "classifiers": [
+          "Topic :: Multimedia"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-artistic-software",
+      "ecosystem": "python",
+      "priority": 20,
+      "description": "上游声明为艺术软件。",
+      "match": {
+        "classifiers": [
+          "Topic :: Artistic Software"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": []
+      }
+    },
+    {
+      "id": "py-cl-utilities",
+      "ecosystem": "python",
+      "priority": 10,
+      "description": "上游声明为实用工具。",
+      "match": {
+        "classifiers": [
+          "Topic :: Utilities"
+        ]
+      },
+      "result": {
+        "category": "other",
+        "topics": [
+          "utilities"
+        ]
+      }
+    },
+    {
+      "id": "py-req-deep-learning-frameworks",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖深度学习框架。",
+      "match": {
+        "requires": [
+          "torch",
+          "tensorflow",
+          "keras",
+          "jax",
+          "flax",
+          "paddlepaddle",
+          "mxnet"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "deep-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-req-llm",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖大语言模型库。",
+      "match": {
+        "requires": [
+          "transformers",
+          "langchain",
+          "langchain-core",
+          "openai",
+          "anthropic",
+          "llama-index",
+          "dashscope",
+          "zhipuai",
+          "crewai"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "llm-agents"
+        ]
+      }
+    },
+    {
+      "id": "py-req-model-inference",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖模型推理引擎。",
+      "match": {
+        "requires": [
+          "onnxruntime",
+          "tensorrt",
+          "openvino",
+          "tflite-runtime"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "model-inference"
+        ]
+      }
+    },
+    {
+      "id": "py-req-computer-vision",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 OpenCV。",
+      "match": {
+        "requires": [
+          "opencv-python",
+          "opencv-python-headless"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "computer-vision"
+        ]
+      }
+    },
+    {
+      "id": "py-req-numpy",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 NumPy。",
+      "match": {
+        "requires": [
+          "numpy"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "numerical-computing"
+        ]
+      }
+    },
+    {
+      "id": "py-req-scipy",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 SciPy。",
+      "match": {
+        "requires": [
+          "scipy"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "numerical-computing"
+        ]
+      }
+    },
+    {
+      "id": "py-req-dataframe",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖数据框库。",
+      "match": {
+        "requires": [
+          "pandas",
+          "polars"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-req-plotting",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖绘图库。",
+      "match": {
+        "requires": [
+          "matplotlib",
+          "plotly",
+          "bokeh"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-visualization"
+        ]
+      }
+    },
+    {
+      "id": "py-req-pillow",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 Pillow。",
+      "match": {
+        "requires": [
+          "pillow"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "image-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-req-web-frameworks",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 Web 框架，多为该框架的扩展。",
+      "match": {
+        "requires": [
+          "django",
+          "flask",
+          "fastapi",
+          "starlette",
+          "tornado",
+          "pyramid",
+          "aiohttp",
+          "sanic",
+          "quart",
+          "bottle",
+          "litestar"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-framework"
+        ]
+      }
+    },
+    {
+      "id": "py-req-orm",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖对象关系映射库。",
+      "match": {
+        "requires": [
+          "sqlalchemy",
+          "peewee",
+          "tortoise-orm",
+          "pony"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "orm"
+        ]
+      }
+    },
+    {
+      "id": "py-req-database-drivers",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖数据库驱动。",
+      "match": {
+        "requires": [
+          "psycopg",
+          "psycopg2",
+          "psycopg2-binary",
+          "pymysql",
+          "mysqlclient",
+          "asyncpg",
+          "pyodbc",
+          "pymongo",
+          "redis",
+          "pymssql"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "database-driver"
+        ]
+      }
+    },
+    {
+      "id": "py-req-testing",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖测试框架。",
+      "match": {
+        "requires": [
+          "pytest",
+          "hypothesis",
+          "testtools"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "testing"
+        ]
+      }
+    },
+    {
+      "id": "py-req-sphinx",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 Sphinx，多为文档扩展。",
+      "match": {
+        "requires": [
+          "sphinx"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "py-req-remote-access",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖远程连接库。",
+      "match": {
+        "requires": [
+          "paramiko",
+          "asyncssh",
+          "fabric",
+          "pexpect"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "remote-access"
+        ]
+      }
+    },
+    {
+      "id": "py-req-message-queues",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖消息队列客户端。",
+      "match": {
+        "requires": [
+          "pika",
+          "aio-pika",
+          "kombu",
+          "amqp",
+          "pyzmq",
+          "nats-py"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "message-queues"
+        ]
+      }
+    },
+    {
+      "id": "py-req-feedparser",
+      "ecosystem": "python",
+      "priority": 50,
+      "description": "依赖 feedparser。",
+      "match": {
+        "requires": [
+          "feedparser"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "feeds"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-machine-learning",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向机器学习。",
+      "match": {
+        "keywords": [
+          "machine learning",
+          "ml",
+          "sklearn",
+          "scikit",
+          "gradient boosting",
+          "xgboost",
+          "lightgbm"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "machine-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-deep-learning",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向深度学习。",
+      "match": {
+        "keywords": [
+          "deep learning",
+          "neural network",
+          "neural networks",
+          "cnn",
+          "rnn",
+          "lstm",
+          "transformer"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "deep-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-llm-agents",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向大语言模型与智能体。",
+      "match": {
+        "keywords": [
+          "llm",
+          "llms",
+          "agent",
+          "agents",
+          "rag",
+          "langchain",
+          "prompt",
+          "gpt",
+          "chatbot"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "llm-agents"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-computer-use",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向计算机使用：让模型操作电脑界面。",
+      "match": {
+        "keywords": [
+          "computer use",
+          "gui agent",
+          "gui agents",
+          "os agent",
+          "desktop agent",
+          "screen control"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "computer-use"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-computer-vision",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向计算机视觉。",
+      "match": {
+        "keywords": [
+          "computer vision",
+          "image recognition",
+          "object detection",
+          "face recognition",
+          "yolo",
+          "opencv",
+          "segmentation"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "computer-vision"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-nlp",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向自然语言处理。",
+      "match": {
+        "keywords": [
+          "nlp",
+          "natural language",
+          "tokenization",
+          "tokenizer",
+          "word embeddings",
+          "stemming",
+          "pos tagging"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "natural-language-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-speech",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向语音。",
+      "match": {
+        "keywords": [
+          "speech",
+          "asr",
+          "tts",
+          "voice",
+          "speaker",
+          "speech recognition"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "speech"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-reinforcement-learning",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向强化学习。",
+      "match": {
+        "keywords": [
+          "reinforcement learning",
+          "policy gradient",
+          "q-learning",
+          "dqn"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "reinforcement-learning"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-model-inference",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向模型推理与部署。",
+      "match": {
+        "keywords": [
+          "inference",
+          "onnx",
+          "tensorrt",
+          "quantization",
+          "openvino",
+          "tflite",
+          "model serving"
+        ]
+      },
+      "result": {
+        "category": "ai-ml",
+        "topics": [
+          "model-inference"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-numerical-computing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数值计算。",
+      "match": {
+        "keywords": [
+          "numerical",
+          "linear algebra",
+          "matrix",
+          "array",
+          "numpy",
+          "scientific computing",
+          "lapack",
+          "fft"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "numerical-computing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-statistics",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向统计。",
+      "match": {
+        "keywords": [
+          "statistics",
+          "statistical",
+          "bayesian",
+          "hypothesis testing",
+          "regression",
+          "probability"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "statistics"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-data-processing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数据处理。",
+      "match": {
+        "keywords": [
+          "dataframe",
+          "etl",
+          "data pipeline",
+          "data processing",
+          "pandas",
+          "data cleaning",
+          "data wrangling"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-data-visualization",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数据可视化。",
+      "match": {
+        "keywords": [
+          "visualization",
+          "plotting",
+          "plot",
+          "plots",
+          "chart",
+          "charts",
+          "graphing",
+          "dashboard"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "data-visualization"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-signal-processing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向信号处理。",
+      "match": {
+        "keywords": [
+          "signal processing",
+          "dsp",
+          "fourier",
+          "wavelet",
+          "spectrum",
+          "filtering"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "signal-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-time-series",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向时间序列。",
+      "match": {
+        "keywords": [
+          "time series",
+          "timeseries",
+          "forecasting"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "time-series"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-optimization",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向优化。",
+      "match": {
+        "keywords": [
+          "optimization",
+          "optimisation",
+          "optimizer",
+          "solver",
+          "linear programming",
+          "convex",
+          "milp"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "optimization"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-scientific-data-formats",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向科学数据格式。",
+      "match": {
+        "keywords": [
+          "hdf5",
+          "netcdf",
+          "fits",
+          "parquet",
+          "zarr"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "scientific-data-formats"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-notebooks",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向笔记本环境。",
+      "match": {
+        "keywords": [
+          "jupyter",
+          "notebook",
+          "notebooks",
+          "ipython"
+        ]
+      },
+      "result": {
+        "category": "data-science",
+        "topics": [
+          "notebooks"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-mathematics",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数学。",
+      "match": {
+        "keywords": [
+          "mathematics",
+          "math",
+          "algebra",
+          "symbolic",
+          "calculus",
+          "geometry",
+          "number theory",
+          "combinatorics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "mathematics"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-physics",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向物理。",
+      "match": {
+        "keywords": [
+          "physics",
+          "quantum",
+          "mechanics",
+          "relativity",
+          "particle"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "physics"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-chemistry",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向化学。",
+      "match": {
+        "keywords": [
+          "chemistry",
+          "cheminformatics",
+          "molecular",
+          "molecule"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "chemistry"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-biology",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向生物。",
+      "match": {
+        "keywords": [
+          "biology",
+          "bioinformatics",
+          "genomics",
+          "sequencing",
+          "protein",
+          "dna"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "biology"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-astronomy",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向天文。",
+      "match": {
+        "keywords": [
+          "astronomy",
+          "telescope",
+          "celestial",
+          "cosmology"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "astronomy"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-geospatial",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向地理信息。",
+      "match": {
+        "keywords": [
+          "gis",
+          "geospatial",
+          "geo",
+          "map",
+          "mapping",
+          "shapefile"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "geospatial"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-electronics-design",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向电子设计。",
+      "match": {
+        "keywords": [
+          "eda",
+          "pcb",
+          "circuit",
+          "fpga",
+          "verilog",
+          "vhdl"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "electronics-design"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-simulation",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向仿真。",
+      "match": {
+        "keywords": [
+          "simulation",
+          "simulator",
+          "monte carlo",
+          "finite element"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "simulation"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-robotics",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向机器人。",
+      "match": {
+        "keywords": [
+          "robotics",
+          "robot",
+          "ros",
+          "motion planning",
+          "kinematics"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "robotics"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-aerospace",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向航空航天。",
+      "match": {
+        "keywords": [
+          "aerospace",
+          "satellite",
+          "orbital",
+          "orbit",
+          "spacecraft"
+        ]
+      },
+      "result": {
+        "category": "science-engineering",
+        "topics": [
+          "aerospace"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-finance",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向金融与量化交易。",
+      "match": {
+        "keywords": [
+          "finance",
+          "financial",
+          "trading",
+          "quant",
+          "quantitative",
+          "stock",
+          "portfolio",
+          "backtesting"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "finance"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-accounting",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向会计与财务。",
+      "match": {
+        "keywords": [
+          "accounting",
+          "bookkeeping",
+          "ledger",
+          "invoice",
+          "payroll"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "accounting"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-e-commerce",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向电子商务。",
+      "match": {
+        "keywords": [
+          "ecommerce",
+          "e-commerce",
+          "payment",
+          "checkout",
+          "storefront"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "e-commerce"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-enterprise",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向企业应用。",
+      "match": {
+        "keywords": [
+          "erp",
+          "crm",
+          "bpm"
+        ]
+      },
+      "result": {
+        "category": "finance-business",
+        "topics": [
+          "enterprise"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-database-engine",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数据库引擎。",
+      "match": {
+        "keywords": [
+          "database",
+          "dbms",
+          "key-value store",
+          "embedded database"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "database-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-database-driver",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向数据库驱动。",
+      "match": {
+        "keywords": [
+          "database driver",
+          "db driver",
+          "client library"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "database-driver"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-orm",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向对象关系映射。",
+      "match": {
+        "keywords": [
+          "orm",
+          "object relational mapper"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "orm"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-caching",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向缓存。",
+      "match": {
+        "keywords": [
+          "cache",
+          "caching",
+          "lru",
+          "memoization"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "caching"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-search-engine",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向搜索引擎。",
+      "match": {
+        "keywords": [
+          "search engine",
+          "full-text search",
+          "elasticsearch",
+          "lucene"
+        ]
+      },
+      "result": {
+        "category": "database",
+        "topics": [
+          "search-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-build-tools",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向构建与打包。",
+      "match": {
+        "keywords": [
+          "build",
+          "packaging",
+          "wheel",
+          "sdist",
+          "setuptools",
+          "cmake",
+          "build system"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "build-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-testing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向测试。",
+      "match": {
+        "keywords": [
+          "testing",
+          "test",
+          "tests",
+          "unittest",
+          "mock",
+          "assertion",
+          "coverage",
+          "fuzzing"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "testing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-debugging-profiling",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向调试与性能分析。",
+      "match": {
+        "keywords": [
+          "debugger",
+          "debugging",
+          "profiling",
+          "profiler",
+          "tracer",
+          "benchmark"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "debugging-profiling"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-code-quality",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向代码质量。",
+      "match": {
+        "keywords": [
+          "lint",
+          "linter",
+          "linting",
+          "code quality",
+          "static analysis",
+          "formatter",
+          "type checker"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "code-quality"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-documentation",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向文档。",
+      "match": {
+        "keywords": [
+          "documentation",
+          "docs",
+          "docstring",
+          "sphinx"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "documentation"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-version-control",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向版本控制。",
+      "match": {
+        "keywords": [
+          "git",
+          "vcs",
+          "mercurial",
+          "version control"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "version-control"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-ci-cd",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向持续集成。",
+      "match": {
+        "keywords": [
+          "ci",
+          "continuous integration",
+          "continuous deployment",
+          "pipeline",
+          "github actions"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "ci-cd"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-compilers-parsing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向编译器与语法解析。",
+      "match": {
+        "keywords": [
+          "compiler",
+          "parser",
+          "parsing",
+          "grammar",
+          "ast",
+          "lexer",
+          "transpiler",
+          "interpreter"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "compilers-parsing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-logging",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向日志。",
+      "match": {
+        "keywords": [
+          "logging",
+          "logger"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "logging"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-configuration",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向配置。",
+      "match": {
+        "keywords": [
+          "configuration",
+          "config",
+          "settings"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "configuration"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-serialization",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向序列化。",
+      "match": {
+        "keywords": [
+          "serialization",
+          "serializer",
+          "deserialization",
+          "json",
+          "msgpack"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "serialization"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-language-bindings",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向语言绑定。",
+      "match": {
+        "keywords": [
+          "bindings",
+          "ffi",
+          "ctypes",
+          "cffi",
+          "wrapper"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "language-bindings"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-algorithms-data-structures",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向算法与数据结构。",
+      "match": {
+        "keywords": [
+          "algorithm",
+          "algorithms",
+          "data structure",
+          "data structures",
+          "sorting"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "algorithms-data-structures"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-concurrency-async",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向并发与异步。",
+      "match": {
+        "keywords": [
+          "async",
+          "asyncio",
+          "concurrency",
+          "concurrent",
+          "threading",
+          "coroutine"
+        ]
+      },
+      "result": {
+        "category": "dev-test",
+        "topics": [
+          "concurrency-async"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-web-framework",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向 Web 框架。",
+      "match": {
+        "keywords": [
+          "web framework",
+          "wsgi",
+          "asgi",
+          "routing"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-framework"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-http-client",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向 HTTP 客户端。",
+      "match": {
+        "keywords": [
+          "http client",
+          "http",
+          "requests"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "http-client"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-web-server",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向 Web 服务器。",
+      "match": {
+        "keywords": [
+          "http server",
+          "web server"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-server"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-web-scraping",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向网页抓取。",
+      "match": {
+        "keywords": [
+          "scraping",
+          "scraper",
+          "crawling",
+          "crawler",
+          "spider",
+          "selenium"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "web-scraping"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-api-protocols",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向接口协议。",
+      "match": {
+        "keywords": [
+          "grpc",
+          "protobuf",
+          "graphql",
+          "openapi",
+          "swagger",
+          "soap",
+          "rpc",
+          "thrift"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "api-protocols"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-networking",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向网络编程。",
+      "match": {
+        "keywords": [
+          "network",
+          "networking",
+          "socket",
+          "tcp",
+          "udp",
+          "protocol"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "networking"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-email",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向电子邮件。",
+      "match": {
+        "keywords": [
+          "email",
+          "smtp",
+          "imap",
+          "pop3",
+          "mime"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "email"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-message-queues",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向消息队列。",
+      "match": {
+        "keywords": [
+          "message queue",
+          "amqp",
+          "kafka",
+          "mqtt",
+          "pubsub",
+          "zmq"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "message-queues"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-remote-access",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向远程访问。",
+      "match": {
+        "keywords": [
+          "ssh",
+          "telnet",
+          "scp",
+          "sftp",
+          "rdp",
+          "vnc"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "remote-access"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-wasm",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向 WebAssembly。",
+      "match": {
+        "keywords": [
+          "wasm",
+          "webassembly"
+        ]
+      },
+      "result": {
+        "category": "web-network",
+        "topics": [
+          "wasm"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-cryptography",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向密码学。",
+      "match": {
+        "keywords": [
+          "cryptography",
+          "encryption",
+          "decryption",
+          "hash",
+          "signature",
+          "tls",
+          "ssl",
+          "x509",
+          "certificate"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "cryptography"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-authentication",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向认证与授权。",
+      "match": {
+        "keywords": [
+          "authentication",
+          "authorization",
+          "auth",
+          "oauth",
+          "jwt",
+          "saml",
+          "openid",
+          "identity"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "authentication"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-secrets-management",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向密钥管理。",
+      "match": {
+        "keywords": [
+          "secrets",
+          "vault",
+          "keyring",
+          "credential"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "secrets-management"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-vulnerability-scanning",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向漏洞扫描。",
+      "match": {
+        "keywords": [
+          "vulnerability",
+          "cve",
+          "sast",
+          "security scanner",
+          "sbom"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "vulnerability-scanning"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-privacy",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向隐私保护。",
+      "match": {
+        "keywords": [
+          "privacy",
+          "anonymization",
+          "pii",
+          "gdpr"
+        ]
+      },
+      "result": {
+        "category": "security",
+        "topics": [
+          "privacy"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-system-interfaces",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向系统接口。",
+      "match": {
+        "keywords": [
+          "syscall",
+          "operating system",
+          "system information",
+          "platform detection"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "system-interfaces"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-files-compression",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向文件与压缩。",
+      "match": {
+        "keywords": [
+          "file",
+          "files",
+          "filesystem",
+          "archive",
+          "compression",
+          "zip",
+          "tar",
+          "path"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "files-compression"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-processes-concurrency",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向进程与并发。",
+      "match": {
+        "keywords": [
+          "process",
+          "subprocess",
+          "pid",
+          "job scheduler"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "processes-concurrency"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-hardware-embedded",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向硬件与嵌入式。",
+      "match": {
+        "keywords": [
+          "hardware",
+          "embedded",
+          "serial",
+          "usb",
+          "i2c",
+          "spi",
+          "gpio",
+          "sensor",
+          "iot",
+          "firmware"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "hardware-embedded"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-cloud-platform",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向云平台。",
+      "match": {
+        "keywords": [
+          "cloud",
+          "aws",
+          "azure",
+          "gcp",
+          "s3"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "cloud-platform"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-containers-virtualization",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向容器与虚拟化。",
+      "match": {
+        "keywords": [
+          "container",
+          "docker",
+          "podman",
+          "kubernetes",
+          "virtualization",
+          "hypervisor"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "containers-virtualization"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-deployment-ops",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向部署运维。",
+      "match": {
+        "keywords": [
+          "deployment",
+          "deploy",
+          "devops",
+          "ansible",
+          "terraform",
+          "provisioning",
+          "orchestration"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "deployment-ops"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-monitoring",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向监控。",
+      "match": {
+        "keywords": [
+          "monitoring",
+          "metrics",
+          "observability",
+          "prometheus",
+          "telemetry",
+          "tracing",
+          "alerting"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "monitoring"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-terminal",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向终端。",
+      "match": {
+        "keywords": [
+          "terminal",
+          "tty",
+          "console",
+          "prompt",
+          "ansi",
+          "curses",
+          "readline"
+        ]
+      },
+      "result": {
+        "category": "system-cloud",
+        "topics": [
+          "terminal"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-text-processing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向文本处理。",
+      "match": {
+        "keywords": [
+          "text",
+          "text processing",
+          "regex",
+          "string"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "text-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-markup",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向标记语言。",
+      "match": {
+        "keywords": [
+          "markdown",
+          "html",
+          "xml",
+          "yaml",
+          "rst",
+          "latex",
+          "markup"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "markup"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-encoding-i18n",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向编码与国际化。",
+      "match": {
+        "keywords": [
+          "encoding",
+          "i18n",
+          "internationalization",
+          "l10n",
+          "unicode",
+          "charset"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "encoding-i18n"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-machine-translation",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向机器翻译。",
+      "match": {
+        "keywords": [
+          "translation",
+          "translate",
+          "machine translation"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "machine-translation"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-template-engine",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向模板引擎。",
+      "match": {
+        "keywords": [
+          "template",
+          "templating",
+          "jinja",
+          "template engine"
+        ]
+      },
+      "result": {
+        "category": "text-language",
+        "topics": [
+          "template-engine"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-image-processing",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向图像处理。",
+      "match": {
+        "keywords": [
+          "image",
+          "imaging",
+          "picture",
+          "photo",
+          "png",
+          "jpeg",
+          "exif"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "image-processing"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-audio",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向音频。",
+      "match": {
+        "keywords": [
+          "audio",
+          "sound",
+          "music",
+          "mp3",
+          "wav"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "audio"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-video",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向视频。",
+      "match": {
+        "keywords": [
+          "video",
+          "mp4",
+          "ffmpeg",
+          "subtitle"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "video"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-fonts",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向字体。",
+      "match": {
+        "keywords": [
+          "font",
+          "fonts",
+          "typography",
+          "ttf",
+          "otf",
+          "glyph"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "fonts"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-3d-rendering",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向三维渲染。",
+      "match": {
+        "keywords": [
+          "3d",
+          "rendering",
+          "opengl",
+          "vulkan",
+          "ray tracing",
+          "mesh"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "3d-rendering"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-cad",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向计算机辅助设计。",
+      "match": {
+        "keywords": [
+          "cad",
+          "computer-aided design",
+          "drafting"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "cad"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-gui-toolkit",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向图形界面工具包。",
+      "match": {
+        "keywords": [
+          "gui",
+          "graphical user interface",
+          "tkinter",
+          "qt",
+          "widget",
+          "widgets"
+        ]
+      },
+      "result": {
+        "category": "graphics-media",
+        "topics": [
+          "gui-toolkit"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-game-frameworks",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向游戏开发。",
+      "match": {
+        "keywords": [
+          "game",
+          "games",
+          "game engine",
+          "game development"
+        ]
+      },
+      "result": {
+        "category": "games",
+        "topics": [
+          "game-frameworks"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-game-tools",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向游戏开发工具。",
+      "match": {
+        "keywords": [
+          "level editor",
+          "sprite",
+          "tilemap"
+        ]
+      },
+      "result": {
+        "category": "games",
+        "topics": [
+          "game-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-documents",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向文档处理。",
+      "match": {
+        "keywords": [
+          "docx",
+          "document",
+          "documents",
+          "odt",
+          "rtf"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "documents"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-pdf",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向 PDF。",
+      "match": {
+        "keywords": [
+          "pdf"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "pdf"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-spreadsheets",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向电子表格。",
+      "match": {
+        "keywords": [
+          "spreadsheet",
+          "spreadsheets",
+          "excel",
+          "xlsx"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "spreadsheets"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-reporting",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向报表打印。",
+      "match": {
+        "keywords": [
+          "report",
+          "reports",
+          "reporting",
+          "printing"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "reporting"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-personal-productivity",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向个人事务管理。",
+      "match": {
+        "keywords": [
+          "todo",
+          "task management",
+          "calendar",
+          "productivity",
+          "note taking"
+        ]
+      },
+      "result": {
+        "category": "office",
+        "topics": [
+          "personal-productivity"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-teaching-tools",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向教学工具。",
+      "match": {
+        "keywords": [
+          "teaching",
+          "education",
+          "tutorial",
+          "course"
+        ]
+      },
+      "result": {
+        "category": "education",
+        "topics": [
+          "teaching-tools"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-assessment",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向题库与测评。",
+      "match": {
+        "keywords": [
+          "quiz",
+          "exam",
+          "assessment",
+          "grading"
+        ]
+      },
+      "result": {
+        "category": "education",
+        "topics": [
+          "assessment"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-instant-messaging",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向即时通讯。",
+      "match": {
+        "keywords": [
+          "chat",
+          "messaging",
+          "irc",
+          "xmpp",
+          "bot"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "instant-messaging"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-audio-video-calls",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向音视频通话。",
+      "match": {
+        "keywords": [
+          "voip",
+          "video conferencing",
+          "webrtc",
+          "sip",
+          "telephony"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "audio-video-calls"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-social-media",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向社交媒体。",
+      "match": {
+        "keywords": [
+          "social",
+          "twitter",
+          "mastodon",
+          "facebook"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "social-media"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-collaboration",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向协作与知识管理。",
+      "match": {
+        "keywords": [
+          "collaboration",
+          "wiki",
+          "knowledge",
+          "notes"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "collaboration"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-feeds",
+      "ecosystem": "python",
+      "priority": 40,
+      "description": "关键词指向资讯订阅。",
+      "match": {
+        "keywords": [
+          "rss",
+          "atom",
+          "feed",
+          "feeds",
+          "podcast"
+        ]
+      },
+      "result": {
+        "category": "communication",
+        "topics": [
+          "feeds"
+        ]
+      }
+    },
+    {
+      "id": "py-kw-utilities",
+      "ecosystem": "python",
+      "priority": 10,
+      "description": "关键词指向通用工具。",
+      "match": {
+        "keywords": [
+          "utility",
+          "utilities",
+          "helper",
+          "helpers"
+        ]
+      },
+      "result": {
+        "category": "other",
+        "topics": [
+          "utilities"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/provenance/port_sha256"
+    },
+    {
+      "code": "schema/format",
+      "path": "/provenance/port_sha256"
+    }
+  ],
+  "warnings": []
+}

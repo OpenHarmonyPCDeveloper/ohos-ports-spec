@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "dir/unexpected-entry",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json"
+    }
+  ]
+}

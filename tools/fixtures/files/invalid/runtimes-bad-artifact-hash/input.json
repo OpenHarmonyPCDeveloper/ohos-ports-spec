@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "kind": "runtimes",
+  "ecosystem": "python",
+  "default": [
+    "python-3.12",
+    "python-3.13",
+    "python-3.14",
+    "python-3.15"
+  ],
+  "runtimes": {
+    "python-3.12": {
+      "name": "python",
+      "version": "3.12.15",
+      "abi_generation": 1,
+      "api_level": 26,
+      "arch": "aarch64",
+      "artifact": {
+        "url": "https://example.invalid/runtimes/python-3.12.15-ohos-aarch64.tar.zst",
+        "sha256": "nope"
+      },
+      "abi_tag": "cp312",
+      "kernel": "1.13.0",
+      "linkage": "shared-lib",
+      "bundled_libs": [
+        "libffi",
+        "libssl",
+        "zlib"
+      ]
+    },
+    "python-3.13": {
+      "name": "python",
+      "version": "3.13.11",
+      "abi_generation": 1,
+      "api_level": 26,
+      "arch": "aarch64",
+      "artifact": {
+        "url": "https://example.invalid/runtimes/python-3.13.11-ohos-aarch64.tar.zst",
+        "sha256": "96ee5f049671910bd55cdd05bda2a33e64aae3175075033cc7285913343054db"
+      },
+      "abi_tag": "cp313",
+      "kernel": "1.13.0",
+      "linkage": "shared-lib",
+      "bundled_libs": [
+        "libffi",
+        "libssl",
+        "zlib"
+      ]
+    },
+    "python-3.14": {
+      "name": "python",
+      "version": "3.14.2",
+      "abi_generation": 1,
+      "api_level": 26,
+      "arch": "aarch64",
+      "artifact": {
+        "url": "https://example.invalid/runtimes/python-3.14.2-ohos-aarch64.tar.zst",
+        "sha256": "16244d1425dae52ddf010a3c2cabfb224044e02cff3ecf19ebbc15c169099200"
+      },
+      "abi_tag": "cp314",
+      "kernel": "1.13.0",
+      "linkage": "shared-lib",
+      "bundled_libs": [
+        "libffi",
+        "libssl",
+        "zlib"
+      ]
+    },
+    "python-3.15": {
+      "name": "python",
+      "version": "3.15.0",
+      "abi_generation": 1,
+      "api_level": 26,
+      "arch": "aarch64",
+      "artifact": {
+        "url": "https://example.invalid/runtimes/python-3.15.0-ohos-aarch64.tar.zst",
+        "sha256": "d2ac900e532d1b4c924599ba79e050e7044cfa4f5152eda83af3fc3a82f94c05"
+      },
+      "abi_tag": "cp315",
+      "kernel": "1.13.0",
+      "linkage": "shared-lib",
+      "bundled_libs": [
+        "libffi",
+        "libssl",
+        "zlib"
+      ]
+    }
+  }
+}

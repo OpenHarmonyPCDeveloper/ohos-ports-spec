@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "ecosystem/unknown",
+      "path": "/identity/ecosystem"
+    },
+    {
+      "code": "schema/unevaluatedProperties",
+      "path": "/metadata_snapshot/ecosystem"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "dir/missing-package",
+      "file": "packages/m/moonkite-fib/package.json"
+    }
+  ],
+  "warnings": []
+}

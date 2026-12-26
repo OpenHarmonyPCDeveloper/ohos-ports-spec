@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/unknown-origin",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/patches/0/origin"
+    }
+  ],
+  "warnings": []
+}

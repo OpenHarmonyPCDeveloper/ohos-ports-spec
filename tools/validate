@@ -1,0 +1,2297 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""ohos-ports-spec 的校验工具。
+
+按 Schema 校验适配仓库里的元数据文件（package.json、port.json、compat.json、
+构建记录、验证记录、运行时登记文件），并做交叉检查。只依赖 Python 标准库。
+
+常用法：
+    tools/validate packages/m/moonkite-fib               一个包目录
+    tools/validate packages/m/moonkite-fib/1.2.0         一个版本目录
+    tools/validate --repo .                              整个仓库
+    tools/validate path/to/port.json                     单个文件
+    tools/validate --repo . --json                       机器可读的输出
+
+退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误或工具自身出错。
+--json 输出里的 ok 与退出码同口径。
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import difflib
+import hashlib
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from urllib.parse import unquote
+
+__version__ = "0.1.0"
+
+TOOL_DIR = Path(__file__).resolve().parent
+SPEC_ROOT = TOOL_DIR.parent
+SCHEMA_DIR = SPEC_ROOT / "schema"
+
+EXIT_OK, EXIT_ISSUES, EXIT_USAGE = 0, 1, 2
+
+# 工具自身出错时，提示用户到这里报告。
+ISSUES_URL = "https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/issues"
+
+# 生态扩展 Schema 所在的目录；<生态名>.schema.json 的文件名就是已登记的生态名。
+ECOSYSTEMS_DIRNAME = "ecosystems"
+ECOSYSTEM_SUFFIX = ".schema.json"
+
+# Python 扩展里引用版本目录内文件的两个字段：JSON pointer 和它们在 ecosystem 对象里的键。
+PYTHON_BUILD_FILE_FIELDS = (
+    ("/ecosystem/script", "script"),
+    ("/ecosystem/cross_file", "cross_file"),
+)
+
+# kind 的取值对应的 Schema 文件。
+KIND_SCHEMA = {
+    "package": "package.schema.json",
+    "port": "port.schema.json",
+    "compat": "compat.schema.json",
+    "build-record": "build-record.schema.json",
+    "verify-record": "verify-record.schema.json",
+    "runtimes": "runtimes.schema.json",
+}
+
+# 构建脚本和测试脚本里不得写死的本机路径前缀。
+DEFAULT_FORBIDDEN_PATHS = ("/storage/Users/", "/data/service/")
+# 脚本里带了这个标记的行不检查写死的路径（例如专门判断该路径的代码）。
+PATH_ALLOW_MARKER = "allow-hardcoded-path"
+
+# build_parameters 里不能出现的键名。
+SECRET_KEY_RE = re.compile(
+    r"(?i)(token|secret|password|passwd|credential|private[_-]?key|api[_-]?key|authorization)"
+)
+# 模板里没有替换的占位符，形如 __NAME__。
+PLACEHOLDER_RE = re.compile(r"__[A-Z0-9][A-Z0-9_]*__")
+
+PEP503_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+PATCH_FILE_RE = re.compile(r"^patches/([0-9]{4})-[A-Za-z0-9][A-Za-z0-9._-]*\.patch$")
+FIRST_CHAR_RE = re.compile(r"^[A-Za-z0-9]$")
+
+VERSION_ENTRY_DIRS = ("port.json", "compat.json", "patches", "build", "tests")
+
+TYPE_ZH = {
+    "object": "对象",
+    "array": "数组",
+    "string": "字符串",
+    "integer": "整数",
+    "number": "数值",
+    "boolean": "布尔值",
+    "null": "null",
+}
+
+
+class SpecError(Exception):
+    """规范文件自身有问题，或者用法不对，工具无法继续。"""
+
+
+# --------------------------------------------------------------------------
+# 问题的表示
+# --------------------------------------------------------------------------
+@dataclass
+class Issue:
+    severity: str  # "error" 或 "warning"
+    code: str
+    message: str
+    path: str = ""  # 文件内的 JSON pointer；空字符串表示整个文件
+    location: str = ""  # 问题出在别的文件（脚本）时，写成“文件:行号”
+
+
+@dataclass
+class FileResult:
+    path: str
+    kind: Optional[str]
+    issues: List[Issue] = field(default_factory=list)
+
+
+@dataclass
+class Report:
+    files: List[FileResult] = field(default_factory=list)
+    runtimes_file: str = ""
+
+    @property
+    def error_count(self) -> int:
+        return sum(1 for f in self.files for i in f.issues if i.severity == "error")
+
+    @property
+    def warning_count(self) -> int:
+        return sum(1 for f in self.files for i in f.issues if i.severity == "warning")
+
+
+def error(code: str, message: str, path: str = "", location: str = "") -> Issue:
+    return Issue("error", code, message, path, location)
+
+
+def warning(code: str, message: str, path: str = "", location: str = "") -> Issue:
+    return Issue("warning", code, message, path, location)
+
+
+# --------------------------------------------------------------------------
+# 小工具
+# --------------------------------------------------------------------------
+def _esc(name: str) -> str:
+    return name.replace("~", "~0").replace("/", "~1")
+
+
+def _json_type(v: Any) -> str:
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "boolean"
+    if isinstance(v, int):
+        return "integer"
+    if isinstance(v, float):
+        return "number"
+    if isinstance(v, str):
+        return "string"
+    if isinstance(v, list):
+        return "array"
+    if isinstance(v, dict):
+        return "object"
+    raise TypeError("不是 JSON 值：%r" % (v,))
+
+
+def _is_type(v: Any, t: str) -> bool:
+    jt = _json_type(v)
+    if t == "number":
+        return jt in ("number", "integer")
+    if t == "integer":
+        return jt == "integer" or (jt == "number" and float(v).is_integer())
+    return jt == t
+
+
+def _dump(v: Any) -> str:
+    return json.dumps(v, ensure_ascii=False, sort_keys=True)
+
+
+def _json_equal(a: Any, b: Any) -> bool:
+    return _dump(a) == _dump(b)
+
+
+def _show(v: Any, limit: int = 60) -> str:
+    s = json.dumps(v, ensure_ascii=False)
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def _sha256_text(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _display(path: Path) -> str:
+    try:
+        return os.path.relpath(path, Path.cwd())
+    except ValueError:  # Windows 上跨盘符
+        return str(path)
+
+
+def _as_list(v: Any) -> List[Any]:
+    return v if isinstance(v, list) else []
+
+
+def _as_dict(v: Any) -> Dict[str, Any]:
+    return v if isinstance(v, dict) else {}
+
+
+def _walk_strings(node: Any, path: str = "") -> List[Tuple[str, str]]:
+    """遍历文档里所有的字符串，返回 (JSON pointer, 字符串)。"""
+    out: List[Tuple[str, str]] = []
+    if isinstance(node, str):
+        out.append((path, node))
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            out.extend(_walk_strings(item, "%s/%d" % (path, i)))
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            out.extend(_walk_strings(v, path + "/" + _esc(k)))
+    return out
+
+
+def _walk_whens(node: Any, path: str = "") -> List[Tuple[str, str]]:
+    """找出文档里所有的 when 字符串，返回 (JSON pointer, 表达式)。"""
+    out: List[Tuple[str, str]] = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "when" and isinstance(v, str):
+                out.append((path + "/when", v))
+            else:
+                out.extend(_walk_whens(v, path + "/" + _esc(k)))
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            out.extend(_walk_whens(item, "%s/%d" % (path, i)))
+    return out
+
+
+# --------------------------------------------------------------------------
+# 读 JSON：严格语法 + 排版约定
+# --------------------------------------------------------------------------
+def load_json_file(path: Path) -> Tuple[Optional[Any], List[Issue]]:
+    issues: List[Issue] = []
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        return None, [error("io/read", "无法读取文件：%s" % e)]
+    if raw.startswith(b"\xef\xbb\xbf"):
+        issues.append(error("json/bom", "文件开头不应有 BOM"))
+        raw = raw[3:]
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return None, [error("json/encoding", "文件不是 UTF-8 编码（字节 %d 附近）" % e.start)]
+
+    dups: List[str] = []
+
+    def hook(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+        d: Dict[str, Any] = {}
+        for k, v in pairs:
+            if k in d:
+                dups.append(k)
+            d[k] = v
+        return d
+
+    def bad_const(name: str) -> Any:
+        raise ValueError("不允许的数值 %s" % name)
+
+    try:
+        doc = json.loads(text, object_pairs_hook=hook, parse_constant=bad_const)
+    except ValueError as e:
+        lineno = getattr(e, "lineno", None)
+        colno = getattr(e, "colno", None)
+        where = "（第 %s 行第 %s 列）" % (lineno, colno) if lineno is not None else ""
+        return None, [
+            error("json/syntax", "不是合法的 JSON：%s%s" % (getattr(e, "msg", e), where))
+        ]
+    for k in dups:
+        issues.append(
+            error("json/duplicate-key", "对象里有重复的键 %s，后一个会覆盖前一个" % _show(k))
+        )
+
+    layout: Optional[Issue] = None
+    if not text.endswith("\n"):
+        layout = warning("format/eof-newline", "文件末尾应恰好有一个换行")
+    elif text.endswith("\n\n"):
+        layout = warning("format/eof-newline", "文件末尾应恰好有一个换行，现在有多余的空行")
+    elif "\r" in text:
+        layout = warning("format/line-ending", "换行符应是 LF，不应使用 CRLF")
+    elif text != json.dumps(doc, ensure_ascii=False, indent=2) + "\n":
+        layout = warning(
+            "format/layout",
+            "排版与本仓库的 JSON 约定不一致：两个空格缩进，非 ASCII 字符不转义",
+        )
+    if layout:
+        issues.append(layout)
+    return doc, issues
+
+
+# --------------------------------------------------------------------------
+# when 表达式
+# --------------------------------------------------------------------------
+class WhenError(ValueError):
+    pass
+
+
+_TOKEN_RE = re.compile(
+    r"""\s*(?:
+        (?P<op>==|!=|<=|>=|<|>)
+      | (?P<lparen>\()
+      | (?P<rparen>\))
+      | (?P<string>"[^"]*")
+      | (?P<int>-?[0-9]+)
+      | (?P<ident>[A-Za-z_][A-Za-z0-9_]*)
+    )""",
+    re.X,
+)
+
+# 版本号每段的后缀的次序：开发版 < a < b < rc < 正式版 < post。
+_PRE_RANK: List[Tuple[Tuple[str, ...], int]] = [
+    (("dev",), 0),
+    (("a", "alpha"), 1),
+    (("b", "beta"), 2),
+    (("c", "rc", "pre", "preview"), 3),
+    (("post", "rev", "r"), 5),
+]
+_RELEASE_RANK = 4
+# 缺掉的段按 ".0" 算。
+_PAD_KEY = (0, 0, (_RELEASE_RANK, "", 0))
+
+_OPS = {
+    "==": lambda c: c == 0,
+    "!=": lambda c: c != 0,
+    "<": lambda c: c < 0,
+    "<=": lambda c: c <= 0,
+    ">": lambda c: c > 0,
+    ">=": lambda c: c >= 0,
+}
+
+
+def _suffix_rank(rest: str) -> int:
+    if not rest:
+        return _RELEASE_RANK
+    for prefixes, rank in _PRE_RANK:
+        if rest.startswith(prefixes):
+            return rank
+    return _RELEASE_RANK
+
+
+def _suffix_key(rest: str) -> Tuple[int, str, int]:
+    """一段里数字部分后面的后缀的比较键：(次序, 后缀文字, 后缀里的数字)。"""
+    if not rest:
+        return (_RELEASE_RANK, "", 0)
+    m = re.match(r"^([A-Za-z]+)([0-9]*)$", rest)
+    if not m:
+        return (_RELEASE_RANK, rest, 0)
+    return (_suffix_rank(m.group(1)), m.group(1), int(m.group(2) or 0))
+
+
+_SUFFIX_ONLY_RE = re.compile(r"^(?:dev|a|alpha|b|beta|c|rc|pre|preview|post|rev|r)[0-9]*$")
+
+
+def version_key(v: str) -> List[Tuple[int, int, Tuple[int, str, int]]]:
+    """把版本号变成可以比较的键：按点分段，每段先比数字部分，再比后缀。
+
+    单独成一段的后缀（1.0.dev1、1.0.post1）并到前一段上；缺掉的段按 0 算，所以 3.12 等于 3.12.0。
+    """
+    keys: List[List[Any]] = []
+    for comp in str(v).split("."):
+        m = re.match(r"^([0-9]+)(.*)$", comp)
+        if m:
+            keys.append([0, int(m.group(1)), _suffix_key(m.group(2).lower())])
+            continue
+        low = comp.lower()
+        if _SUFFIX_ONLY_RE.match(low) and keys and keys[-1][0] == 0:
+            keys[-1][2] = _suffix_key(low)
+            continue
+        keys.append([1, 0, (_RELEASE_RANK, low, 0)])
+    return [tuple(k) for k in keys]
+
+
+def compare_versions(a: str, b: str) -> int:
+    """按版本语义比较两个版本号，返回 -1、0、1。"""
+    ka, kb = version_key(a), version_key(b)
+    n = max(len(ka), len(kb))
+    ka += [_PAD_KEY] * (n - len(ka))
+    kb += [_PAD_KEY] * (n - len(kb))
+    return (ka > kb) - (ka < kb)
+
+
+def tokenize_when(s: str) -> List[Tuple[str, str, int]]:
+    tokens: List[Tuple[str, str, int]] = []
+    pos = 0
+    while pos < len(s):
+        if s[pos].isspace():
+            pos += 1
+            continue
+        m = _TOKEN_RE.match(s, pos)
+        if not m:
+            raise WhenError("第 %d 个字符无法识别：%r" % (pos + 1, s[pos]))
+        kind = m.lastgroup or ""
+        tokens.append((kind, m.group(kind), pos))
+        pos = m.end()
+    return tokens
+
+
+class _WhenParser:
+    """表达式 := 比较 (and 比较)* (or …)；比较 := 变量 运算符 值；值 := "字符串" 或整数。"""
+
+    def __init__(self, tokens: List[Tuple[str, str, int]]):
+        self.tokens = tokens
+        self.i = 0
+
+    def peek(self) -> Optional[Tuple[str, str, int]]:
+        return self.tokens[self.i] if self.i < len(self.tokens) else None
+
+    def take(self) -> Tuple[str, str, int]:
+        tok = self.peek()
+        if tok is None:
+            raise WhenError("表达式不完整")
+        self.i += 1
+        return tok
+
+    def parse(self) -> Tuple:
+        node = self.parse_and()
+        while True:
+            tok = self.peek()
+            if tok and tok[0] == "ident" and tok[1] == "or":
+                self.i += 1
+                node = ("or", node, self.parse_and())
+            else:
+                return node
+
+    def parse_and(self) -> Tuple:
+        node = self.parse_atom()
+        while True:
+            tok = self.peek()
+            if tok and tok[0] == "ident" and tok[1] == "and":
+                self.i += 1
+                node = ("and", node, self.parse_atom())
+            else:
+                return node
+
+    def parse_atom(self) -> Tuple:
+        tok = self.take()
+        if tok[0] == "lparen":
+            node = self.parse()
+            close = self.take()
+            if close[0] != "rparen":
+                raise WhenError("括号没有闭合")
+            return node
+        if tok[0] != "ident":
+            raise WhenError("这里应是变量名或括号，实际是 %r" % tok[1])
+        var = tok[1]
+        if var in ("and", "or"):
+            raise WhenError("%r 是连接词，不能当作变量" % var)
+        op = self.take()
+        if op[0] != "op":
+            raise WhenError("变量 %s 后面应是运算符，实际是 %r" % (var, op[1]))
+        val = self.take()
+        if val[0] == "string":
+            literal: Any = val[1][1:-1]
+        elif val[0] == "int":
+            literal = int(val[1])
+        else:
+            raise WhenError(
+                "运算符 %s 后面应是双引号字符串或整数，实际是 %r" % (op[1], val[1])
+            )
+        return ("cmp", op[1], var, literal)
+
+
+def parse_when(expr: str) -> Tuple:
+    tokens = tokenize_when(expr)
+    if not tokens:
+        raise WhenError("表达式是空的")
+    parser = _WhenParser(tokens)
+    node = parser.parse()
+    if parser.i != len(tokens):
+        raise WhenError("表达式末尾有多余的内容：%r" % tokens[parser.i][1])
+    return node
+
+
+def check_when(node: Tuple, variables: Dict[str, str]) -> Optional[str]:
+    """检查表达式里的变量和比较是否合法（变量的类型：integer、string、version）。有问题时返回说明。"""
+    kind = node[0]
+    if kind in ("and", "or"):
+        return check_when(node[1], variables) or check_when(node[2], variables)
+    _, op, var, literal = node
+    vtype = variables.get(var)
+    if vtype is None:
+        known = "、".join(sorted(variables)) or "无"
+        return "未知的变量 %s；可用的变量：%s" % (_show(var), known)
+    if vtype == "integer":
+        if isinstance(literal, int):
+            return None
+        return "%s 是整数，应和整数比较" % var
+    if isinstance(literal, int):
+        return "%s 是%s，应和双引号字符串比较" % (
+            var,
+            "版本号" if vtype == "version" else "字符串",
+        )
+    if op not in ("==", "!=") and vtype != "version":
+        return "%s 只能用 == 和 != 比较" % var
+    return None
+
+
+def eval_when(node: Tuple, ctx: Dict[str, Any], variables: Dict[str, str]) -> bool:
+    """在一个运行时上求值。ctx 是变量名到取值的映射。"""
+    kind = node[0]
+    if kind == "and":
+        return eval_when(node[1], ctx, variables) and eval_when(node[2], ctx, variables)
+    if kind == "or":
+        return eval_when(node[1], ctx, variables) or eval_when(node[2], ctx, variables)
+    _, op, var, literal = node
+    actual = ctx.get(var)
+    if actual is None:
+        return False
+    if isinstance(literal, int):
+        if not isinstance(actual, int) or isinstance(actual, bool):
+            return False
+        c = (actual > literal) - (actual < literal)
+    elif variables.get(var) == "version":
+        c = compare_versions(str(actual), str(literal))
+    else:
+        a, b = str(actual), str(literal)
+        c = (a > b) - (a < b)
+    return _OPS[op](c)
+
+
+# --------------------------------------------------------------------------
+# JSON Schema（draft 2020-12 的子集）
+# --------------------------------------------------------------------------
+_MAX_DEPTH = 200
+
+
+def _pointer_get(doc: Any, pointer: str) -> Any:
+    if pointer == "":
+        return doc
+    if not pointer.startswith("/"):
+        raise SpecError("Schema 里的 $ref 片段不是 JSON pointer：%r" % pointer)
+    node = doc
+    for raw in pointer.split("/")[1:]:
+        part = unquote(raw).replace("~1", "/").replace("~0", "~")
+        if isinstance(node, list):
+            node = node[int(part)]
+        elif isinstance(node, dict):
+            if part not in node:
+                raise SpecError("$ref 指向不存在的位置：%r" % pointer)
+            node = node[part]
+        else:
+            raise SpecError("$ref 指向不存在的位置：%r" % pointer)
+    return node
+
+
+# 自带多行标志的 pattern（例如 (?m)），$ 的含义由这个标志决定，不改写。
+_MULTILINE_FLAG_RE = re.compile(r"\(\?[a-zA-Z]*m")
+
+
+def _ecma_regex(pattern: str) -> str:
+    """改写 pattern 里行尾的 $，使它按 ECMA-262 的语义只匹配字符串的末尾；其余部分原样保留，交给 Python 的 re 执行。
+
+    不带多行标志时，ECMA-262 的 $ 只匹配字符串的末尾；Python 的 re 里 $ 还能匹配在末尾换行符之前，
+    "abc\\n" 能通过 ^abc$ 这样的 pattern。所以把 $ 换成 Python 的 \\Z（只匹配字符串的末尾）。
+    只换没有被反斜杠转义、不在字符类 [...] 里的 $。"""
+    if _MULTILINE_FLAG_RE.search(pattern):
+        return pattern
+    out: List[str] = []
+    escaped = False  # 前一个字符是没有被转义的反斜杠
+    in_class = False
+    at_class_start = False  # 在字符类的开头（[ 或 [^ 之后）：按 Python 的规则，这里的 ] 是字面量
+    for ch in pattern:
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif in_class:
+            if ch == "^" and at_class_start:
+                pass  # 紧跟在 [ 后面的 ^ 是取反，类里还没有成员
+            else:
+                if ch == "]" and not at_class_start:
+                    in_class = False  # 字符类结束；类里还没有成员时，] 是字面量，不算结束。这是 Python 的规则，ECMA-262 里 [] 是空字符类
+                at_class_start = False
+        elif ch == "[":
+            in_class = True
+            at_class_start = True
+        elif ch == "$":
+            out.append("\\Z")
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
+def _ecma_search(pattern: str, text: str) -> Optional["re.Match"]:
+    """在 text 里查找 pattern（不锚定，部分匹配即可）。pattern 先经 _ecma_regex 改写：$ 按 ECMA-262 的语义，只匹配字符串的末尾。"""
+    return re.search(_ecma_regex(pattern), text)
+
+
+def _is_date(s: str) -> bool:
+    try:
+        datetime.date.fromisoformat(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_datetime(s: str) -> bool:
+    t = s[:-1] + "+00:00" if s.endswith("Z") else s
+    try:
+        datetime.datetime.fromisoformat(t)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_time(s: str) -> bool:
+    return bool(_ecma_search(r"^\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$", s))
+
+
+def _is_uri(s: str) -> bool:
+    return bool(_ecma_search(r"^[A-Za-z][A-Za-z0-9+.-]*:\S+$", s))
+
+
+def _is_uuid(s: str) -> bool:
+    return bool(
+        _ecma_search(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", s)
+    )
+
+
+def _is_email(s: str) -> bool:
+    return bool(_ecma_search(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", s))
+
+
+# format 在这个工具里是断言：不符合就算错误。
+FORMATS = {
+    "date": (_is_date, "不是合法的日期（YYYY-MM-DD）"),
+    "date-time": (_is_datetime, "不是合法的时间"),
+    "time": (_is_time, "不是合法的时间（HH:MM:SSZ）"),
+    "uri": (_is_uri, "不是合法的地址（需要带协议头，且不含空白）"),
+    "uri-reference": (lambda s: bool(s) and not re.search(r"\s", s), "不是合法的地址"),
+    "sha256": (lambda s: bool(_ecma_search(r"^[0-9a-f]{64}$", s)), "不是小写的 64 位十六进制 sha256"),
+    "uuid": (_is_uuid, "不是合法的 UUID"),
+    "email": (_is_email, "不是合法的邮箱地址"),
+}
+
+
+class _VResult:
+    __slots__ = ("errors", "props")
+
+    def __init__(self) -> None:
+        self.errors: List[Tuple[str, str, str]] = []  # (JSON pointer, 关键字, 说明)
+        self.props: Set[str] = set()  # 已经被求值的属性名，供 unevaluatedProperties 使用
+
+    def err(self, path: str, keyword: str, message: str) -> None:
+        self.errors.append((path, keyword, message))
+
+    def merge(self, other: "_VResult") -> None:
+        self.errors.extend(other.errors)
+        self.props |= other.props
+
+
+def _unknown_field(name: str, known: Set[str]) -> str:
+    close = difflib.get_close_matches(name, sorted(known), n=1, cutoff=0.75)
+    if close:
+        return "不允许的字段 %s，是不是想写 %s？" % (_show(name), _show(close[0]))
+    return "不允许的字段 %s" % _show(name)
+
+
+def _branch_summary(subs: List[_VResult]) -> str:
+    parts = []
+    for i, r in enumerate(subs, 1):
+        first = r.errors[0] if r.errors else ("", "", "（没有说明）")
+        parts.append("第 %d 种在 %s 处：%s" % (i, first[0] or "（整体）", first[2]))
+    return "；".join(parts[:4]) + ("；…" if len(parts) > 4 else "")
+
+
+class SchemaRegistry:
+    """按需读取本仓库 schema/ 目录下的 Schema，并解析 $ref。"""
+
+    def __init__(self, schema_dir: Path = SCHEMA_DIR):
+        self.schema_dir = Path(schema_dir)
+        self._docs: Dict[Path, Any] = {}
+
+    # ---- 读取 ----
+    def document(self, path: Path) -> Any:
+        path = Path(path).resolve()
+        if path not in self._docs:
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError as e:
+                raise SpecError("无法读取 Schema：%s（%s）" % (path, e))
+            try:
+                self._docs[path] = json.loads(text)
+            except ValueError as e:
+                raise SpecError("Schema 不是合法的 JSON：%s（%s）" % (path, e))
+        return self._docs[path]
+
+    def resolve(self, ref: str, base: Path) -> Tuple[Any, Path]:
+        """把 $ref 解析成 (Schema 节点, 节点所在的文件)。"""
+        file_part, _, fragment = ref.partition("#")
+        target = Path(base) if not file_part else Path(base).parent / file_part
+        doc = self.document(target)
+        if not fragment:
+            return doc, target
+        return _pointer_get(doc, unquote(fragment)), target
+
+    def validate(self, instance: Any, schema_file: str) -> List[Tuple[str, str, str]]:
+        """按 Schema 校验，返回 (JSON pointer, 关键字, 说明) 的列表；空列表表示通过。"""
+        schema = self.document(self.schema_dir / schema_file)
+        return self._v(instance, schema, self.schema_dir / schema_file, "", 0).errors
+
+    # ---- 核心 ----
+    def _v(self, inst: Any, schema: Any, base: Path, path: str, depth: int) -> _VResult:
+        result = _VResult()
+        if schema is True:
+            if isinstance(inst, dict):
+                result.props |= set(inst)
+            return result
+        if schema is False:
+            result.err(path, "false", "这里不允许出现内容")
+            return result
+        if not isinstance(schema, dict):
+            raise SpecError("Schema 节点不是对象：%s" % _show(schema))
+        if depth > _MAX_DEPTH:
+            raise SpecError("Schema 嵌套过深（可能是 $ref 循环）")
+        depth += 1
+
+        if "$ref" in schema:
+            target, target_base = self.resolve(schema["$ref"], base)
+            result.merge(self._v(inst, target, target_base, path, depth))
+
+        for keyword, handler in _KEYWORDS:
+            if keyword in schema:
+                handler(self, inst, schema, base, path, depth, result)
+        return result
+
+    # ---- 关键字 ----
+    def _kw_type(self, inst, schema, base, path, depth, result):
+        types = schema["type"]
+        types = types if isinstance(types, list) else [types]
+        if not any(_is_type(inst, t) for t in types):
+            names = " 或 ".join(TYPE_ZH.get(t, t) for t in types)
+            result.err(path, "type", "类型应为%s，实际是%s" % (names, TYPE_ZH[_json_type(inst)]))
+
+    def _kw_enum(self, inst, schema, base, path, depth, result):
+        if not any(_json_equal(inst, x) for x in schema["enum"]):
+            result.err(
+                path,
+                "enum",
+                "取值应为 %s 之一，实际是 %s"
+                % ("、".join(_show(x) for x in schema["enum"]), _show(inst)),
+            )
+
+    def _kw_const(self, inst, schema, base, path, depth, result):
+        if not _json_equal(inst, schema["const"]):
+            result.err(
+                path, "const", "取值应为 %s，实际是 %s" % (_show(schema["const"]), _show(inst))
+            )
+
+    @staticmethod
+    def _num_cmp(inst, bound, bad, template, result, path, keyword):
+        if isinstance(inst, (int, float)) and not isinstance(inst, bool) and bad(inst, bound):
+            result.err(path, keyword, template % bound + "，实际是 %s" % inst)
+
+    def _kw_minimum(self, inst, schema, base, path, depth, result):
+        self._num_cmp(inst, schema["minimum"], lambda a, b: a < b, "应不小于 %s", result, path, "minimum")
+
+    def _kw_maximum(self, inst, schema, base, path, depth, result):
+        self._num_cmp(inst, schema["maximum"], lambda a, b: a > b, "应不大于 %s", result, path, "maximum")
+
+    def _kw_exclusiveMinimum(self, inst, schema, base, path, depth, result):
+        self._num_cmp(inst, schema["exclusiveMinimum"], lambda a, b: a <= b, "应大于 %s", result, path, "exclusiveMinimum")
+
+    def _kw_exclusiveMaximum(self, inst, schema, base, path, depth, result):
+        self._num_cmp(inst, schema["exclusiveMaximum"], lambda a, b: a >= b, "应小于 %s", result, path, "exclusiveMaximum")
+
+    def _kw_multipleOf(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, (int, float)) and not isinstance(inst, bool):
+            q = inst / schema["multipleOf"]
+            if abs(q - round(q)) > 1e-9:
+                result.err(path, "multipleOf", "应是 %s 的整数倍，实际是 %s" % (schema["multipleOf"], inst))
+
+    def _kw_minLength(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, str) and len(inst) < schema["minLength"]:
+            n = schema["minLength"]
+            result.err(path, "minLength", "长度应不小于 %d，实际是 %d" % (n, len(inst)))
+
+    def _kw_maxLength(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, str) and len(inst) > schema["maxLength"]:
+            result.err(
+                path, "maxLength", "长度应不超过 %d，实际是 %d" % (schema["maxLength"], len(inst))
+            )
+
+    def _kw_pattern(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, str) and not _ecma_search(schema["pattern"], inst):
+            result.err(
+                path,
+                "pattern",
+                "不符合要求的格式 %s（实际是 %s）" % (schema["pattern"], _show(inst)),
+            )
+
+    def _kw_format(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, str):
+            check = FORMATS.get(schema["format"])
+            if check and not check[0](inst):
+                result.err(path, "format", check[1] + "（实际是 %s）" % _show(inst))
+
+    def _kw_items(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, list):
+            for i, item in enumerate(inst):
+                result.merge(self._v(item, schema["items"], base, "%s/%d" % (path, i), depth))
+
+    def _kw_prefixItems(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, list):
+            for i, sub in enumerate(schema["prefixItems"]):
+                if i < len(inst):
+                    result.merge(self._v(inst[i], sub, base, "%s/%d" % (path, i), depth))
+
+    def _kw_minItems(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, list) and len(inst) < schema["minItems"]:
+            n = schema["minItems"]
+            result.err(path, "minItems", "至少要有 %d 项，实际是 %d 项" % (n, len(inst)))
+
+    def _kw_maxItems(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, list) and len(inst) > schema["maxItems"]:
+            result.err(path, "maxItems", "至多能有 %d 项，实际是 %d 项" % (schema["maxItems"], len(inst)))
+
+    def _kw_uniqueItems(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, list):
+            seen: Set[str] = set()
+            for item in inst:
+                key = _dump(item)
+                if key in seen:
+                    result.err(path, "uniqueItems", "有重复的项：%s" % _show(item))
+                    break
+                seen.add(key)
+
+    def _kw_required(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict):
+            missing = [k for k in schema["required"] if k not in inst]
+            if missing:
+                result.err(path, "required", "缺少必填字段 %s" % "、".join(missing))
+
+    def _kw_properties(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict):
+            for name, sub in schema["properties"].items():
+                if name in inst:
+                    result.props.add(name)
+                    result.merge(self._v(inst[name], sub, base, path + "/" + _esc(name), depth))
+
+    def _kw_patternProperties(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict):
+            for pattern, sub in schema["patternProperties"].items():
+                rx = re.compile(_ecma_regex(pattern))
+                for name in inst:
+                    if rx.search(name):
+                        result.props.add(name)
+                        result.merge(
+                            self._v(inst[name], sub, base, path + "/" + _esc(name), depth)
+                        )
+
+    @staticmethod
+    def _declared(inst, schema) -> Set[str]:
+        """同一个 Schema 对象里由 properties 和 patternProperties 声明的属性名。"""
+        declared = set(schema.get("properties", {}))
+        for pattern in schema.get("patternProperties", {}):
+            rx = re.compile(_ecma_regex(pattern))
+            declared |= {n for n in inst if rx.search(n)}
+        return declared
+
+    def _kw_additionalProperties(self, inst, schema, base, path, depth, result):
+        if not isinstance(inst, dict):
+            return
+        ap = schema["additionalProperties"]
+        declared = self._declared(inst, schema)
+        extra = [n for n in inst if n not in declared]
+        if ap is False:
+            known = declared | result.props
+            for n in extra:
+                result.err("%s/%s" % (path, _esc(n)), "additionalProperties", _unknown_field(n, known))
+        elif ap is True:
+            result.props |= set(extra)
+        else:
+            for n in extra:
+                result.merge(self._v(inst[n], ap, base, "%s/%s" % (path, _esc(n)), depth))
+
+    def _kw_unevaluatedProperties(self, inst, schema, base, path, depth, result):
+        if not isinstance(inst, dict):
+            return
+        up = schema["unevaluatedProperties"]
+        extra = [n for n in inst if n not in result.props]
+        if up is False:
+            for n in extra:
+                result.err("%s/%s" % (path, _esc(n)), "unevaluatedProperties", _unknown_field(n, result.props))
+        elif up is not True:
+            for n in extra:
+                result.merge(self._v(inst[n], up, base, "%s/%s" % (path, _esc(n)), depth))
+
+    def _kw_propertyNames(self, inst, schema, base, path, depth, result):
+        if not isinstance(inst, dict):
+            return
+        ok = True
+        for name in inst:
+            for _, keyword, msg in self._v(name, schema["propertyNames"], base, path, depth).errors:
+                result.err("%s/%s" % (path, _esc(name)), keyword, "键名" + msg)
+                ok = False
+        if ok:
+            result.props |= set(inst)
+
+    def _kw_minProperties(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict) and len(inst) < schema["minProperties"]:
+            result.err(path, "minProperties", "至少要有 %d 项，实际是 %d 项" % (schema["minProperties"], len(inst)))
+
+    def _kw_maxProperties(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict) and len(inst) > schema["maxProperties"]:
+            result.err(path, "maxProperties", "至多能有 %d 项，实际是 %d 项" % (schema["maxProperties"], len(inst)))
+
+    def _kw_dependentRequired(self, inst, schema, base, path, depth, result):
+        if isinstance(inst, dict):
+            for key, needed in schema["dependentRequired"].items():
+                if key in inst:
+                    missing = [k for k in needed if k not in inst]
+                    if missing:
+                        result.err(path, "dependentRequired", "有 %s 时必须有 %s" % (key, "、".join(missing)))
+
+    def _kw_allOf(self, inst, schema, base, path, depth, result):
+        for sub in schema["allOf"]:
+            result.merge(self._v(inst, sub, base, path, depth))
+
+    def _combine(self, subs: List[_VResult], path: str, result: _VResult, keyword: str) -> None:
+        """anyOf 和 oneOf 的公共部分。所有分支都不符合时，如果只有一个分支在类型上对得上，就直接报那个分支的具体错误。"""
+        ok = [r for r in subs if not r.errors]
+        if keyword == "oneOf" and len(ok) > 1:
+            result.err(path, "oneOf", "同时符合 %d 种定义，应恰好符合一种" % len(ok))
+        elif not ok:
+            detailed = [r for r in subs if not any(p == path and kw == "type" for p, kw, _ in r.errors)]
+            if len(detailed) == 1:
+                result.errors.extend(detailed[0].errors)
+            else:
+                result.err(path, keyword, "不符合任何一种允许的定义：" + _branch_summary(subs))
+        for r in ok:
+            result.props |= r.props
+
+    def _kw_anyOf(self, inst, schema, base, path, depth, result):
+        subs = [self._v(inst, sub, base, path, depth) for sub in schema["anyOf"]]
+        self._combine(subs, path, result, "anyOf")
+
+    def _kw_oneOf(self, inst, schema, base, path, depth, result):
+        subs = [self._v(inst, sub, base, path, depth) for sub in schema["oneOf"]]
+        self._combine(subs, path, result, "oneOf")
+
+    def _kw_not(self, inst, schema, base, path, depth, result):
+        forbidden = schema["not"]
+        if not self._v(inst, forbidden, base, path, depth).errors:
+            # not 里写了 description 时，它说明被禁止的是什么，放进报错信息
+            reason = str(_as_dict(forbidden).get("description", "")).strip()
+            result.err(path, "not", "不允许的取值：%s" % reason if reason else "这里的取值不被允许")
+
+    def _kw_if(self, inst, schema, base, path, depth, result):
+        cond_schema = schema["if"]
+        cond = self._v(inst, cond_schema, base, path, depth)
+        if not cond.errors:
+            result.props |= cond.props
+            branch = schema.get("then")
+            label = cond_schema.get("x-condition", "") if isinstance(cond_schema, dict) else ""
+        else:
+            branch = schema.get("else")
+            label = ""
+        if branch is not None:
+            sub = self._v(inst, branch, base, path, depth)
+            result.props |= sub.props
+            for p, keyword, msg in sub.errors:
+                if label:
+                    msg = "%s（条件：%s）" % (msg, label)
+                result.err(p, keyword, msg)
+
+
+# 关键字的执行顺序。unevaluatedProperties 必须最后执行。
+_KEYWORDS: List[Tuple[str, Any]] = [
+    ("type", SchemaRegistry._kw_type),
+    ("enum", SchemaRegistry._kw_enum),
+    ("const", SchemaRegistry._kw_const),
+    ("minimum", SchemaRegistry._kw_minimum),
+    ("maximum", SchemaRegistry._kw_maximum),
+    ("exclusiveMinimum", SchemaRegistry._kw_exclusiveMinimum),
+    ("exclusiveMaximum", SchemaRegistry._kw_exclusiveMaximum),
+    ("multipleOf", SchemaRegistry._kw_multipleOf),
+    ("required", SchemaRegistry._kw_required),
+    ("properties", SchemaRegistry._kw_properties),
+    ("patternProperties", SchemaRegistry._kw_patternProperties),
+    ("additionalProperties", SchemaRegistry._kw_additionalProperties),
+    ("minProperties", SchemaRegistry._kw_minProperties),
+    ("maxProperties", SchemaRegistry._kw_maxProperties),
+    ("propertyNames", SchemaRegistry._kw_propertyNames),
+    ("dependentRequired", SchemaRegistry._kw_dependentRequired),
+    ("minLength", SchemaRegistry._kw_minLength),
+    ("maxLength", SchemaRegistry._kw_maxLength),
+    ("pattern", SchemaRegistry._kw_pattern),
+    ("format", SchemaRegistry._kw_format),
+    ("items", SchemaRegistry._kw_items),
+    ("prefixItems", SchemaRegistry._kw_prefixItems),
+    ("minItems", SchemaRegistry._kw_minItems),
+    ("maxItems", SchemaRegistry._kw_maxItems),
+    ("uniqueItems", SchemaRegistry._kw_uniqueItems),
+    ("allOf", SchemaRegistry._kw_allOf),
+    ("anyOf", SchemaRegistry._kw_anyOf),
+    ("oneOf", SchemaRegistry._kw_oneOf),
+    ("not", SchemaRegistry._kw_not),
+    ("if", SchemaRegistry._kw_if),
+    ("unevaluatedProperties", SchemaRegistry._kw_unevaluatedProperties),
+]
+
+# 这个工具支持的 Schema 关键字（供测试检查 Schema 文件只用到这些）。
+SUPPORTED_KEYWORDS = frozenset(
+    [kw for kw, _ in _KEYWORDS]
+    + [
+        "$schema",
+        "$id",
+        "$ref",
+        "$defs",
+        "$comment",
+        "title",
+        "description",
+        "default",
+        "examples",
+        "deprecated",
+        "readOnly",
+        "writeOnly",
+        "then",
+        "else",
+    ]
+)
+
+
+# --------------------------------------------------------------------------
+# 分类词表
+# --------------------------------------------------------------------------
+class Taxonomy:
+    def __init__(self, doc: Any, source: str):
+        self.source = source
+        if not isinstance(doc, dict):
+            raise SpecError("分类词表 %s 不是一个 JSON 对象" % source)
+        self.version = doc.get("taxonomy_version")
+        self.categories: Dict[str, Dict[str, str]] = {}
+        self.facets: Dict[str, Set[str]] = {}
+        self.rules = _as_list(doc.get("rules"))
+        for c in _as_list(doc.get("categories")):
+            cid = _as_dict(c).get("id")
+            if not isinstance(cid, str):
+                raise SpecError("分类词表 %s 里有不合格的 categories 条目" % source)
+            topics: Dict[str, str] = {}
+            for t in _as_list(_as_dict(c).get("topics")):
+                tid = _as_dict(t).get("id")
+                if not isinstance(tid, str):
+                    raise SpecError("分类词表 %s 里分类 %s 有不合格的 topics 条目" % (source, cid))
+                topics[tid] = str(_as_dict(t).get("name_zh", tid))
+            self.categories[cid] = topics
+        for fid, facet in _as_dict(doc.get("facets")).items():
+            values: Set[str] = set()
+            for v in _as_list(_as_dict(facet).get("values")):
+                vid = _as_dict(v).get("id")
+                if isinstance(vid, str):
+                    values.add(vid)
+            self.facets[fid] = values
+        # 词表自身的一致性
+        ids: Set[str] = set()
+        for r in self.rules:
+            rule = _as_dict(r)
+            rid = rule.get("id")
+            if rid in ids:
+                raise SpecError("分类词表 %s 里规则 id %r 重复" % (source, rid))
+            ids.add(rid)
+            result = _as_dict(rule.get("result"))
+            cat = result.get("category")
+            if cat not in self.categories:
+                raise SpecError("分类词表 %s 里规则 %s 指向不存在的分类 %s" % (source, rid, _show(cat)))
+            for t in _as_list(result.get("topics")):
+                if t not in self.categories[cat]:
+                    raise SpecError(
+                        "分类词表 %s 里规则 %s 的主题 %s 不属于分类 %s"
+                        % (source, rid, _show(t), cat)
+                    )
+
+    def category_issues(self, category: Any, topics: Any, base: str = "/") -> List[Issue]:
+        if category not in self.categories:
+            return [
+                error(
+                    "taxonomy/category",
+                    "一级分类 %s 不在分类词表里（可选：%s）"
+                    % (_show(category), "、".join(self.categories)),
+                    base + "category",
+                )
+            ]
+        valid = self.categories[category]
+        issues: List[Issue] = []
+        for i, t in enumerate(_as_list(topics)):
+            if t not in valid:
+                issues.append(
+                    error(
+                        "taxonomy/topic",
+                        "二级主题 %s 不属于分类 %s（可选：%s）"
+                        % (_show(t), category, "、".join(valid) or "无"),
+                        "%stopics/%d" % (base, i),
+                    )
+                )
+        return issues
+
+    def facet_issues(self, name: str, values: Any, path: str) -> List[Issue]:
+        valid = self.facets.get(name)
+        if valid is None:
+            return [error("taxonomy/facet", "分类词表里没有维度 %s" % name, path)]
+        issues: List[Issue] = []
+        for i, v in enumerate(_as_list(values)):
+            if v not in valid:
+                issues.append(
+                    error(
+                        "taxonomy/facet",
+                        "维度 %s 里没有取值 %s（可选：%s）"
+                        % (name, _show(v), "、".join(sorted(valid))),
+                        "%s/%d" % (path, i),
+                    )
+                )
+        return issues
+
+
+def load_taxonomy(path: Path) -> Taxonomy:
+    doc, issues = load_json_file(path)
+    if doc is None:
+        raise SpecError("分类词表读不出来：%s" % "；".join(i.message for i in issues))
+    return Taxonomy(doc, _display(path))
+
+
+# --------------------------------------------------------------------------
+# 运行时登记文件
+# --------------------------------------------------------------------------
+class RuntimesRegistry:
+    def __init__(self, doc: Dict[str, Any], path: str):
+        self.path = path
+        self.ecosystem = doc.get("ecosystem")
+        self.default = [k for k in _as_list(doc.get("default")) if isinstance(k, str)]
+        entries = _as_dict(doc.get("runtimes"))
+        self.entries: Dict[str, Dict[str, Any]] = {
+            k: _as_dict(v) for k, v in entries.items()
+        }
+
+    def matrix_for(self, doc: Dict[str, Any]) -> List[str]:
+        keys = [k for k in _as_list(_as_dict(doc.get("matrix")).get("runtimes")) if isinstance(k, str)]
+        return keys or list(self.default)
+
+    def cell(self, key: str) -> Optional[Dict[str, Any]]:
+        """一个运行时上 when 变量的取值。"""
+        entry = self.entries.get(key)
+        if entry is None:
+            return None
+        return {
+            "runtime": key,
+            "runtime_name": entry.get("name"),
+            "runtime_version": entry.get("version"),
+            "abi_generation": entry.get("abi_generation"),
+            "api_level": entry.get("api_level"),
+            "arch": entry.get("arch"),
+        }
+
+
+def find_runtimes_file(root: Path) -> Optional[Path]:
+    for candidate in (root / "runtimes.json", root / "builders" / "runtimes.json"):
+        if candidate.is_file():
+            return candidate
+    try:
+        candidates = sorted(root.rglob("runtimes.json"))
+    except OSError:
+        return None
+    for candidate in candidates:
+        parts = candidate.relative_to(root).parts
+        if len(parts) <= 4 and "packages" not in parts and candidate.is_file():
+            return candidate
+    return None
+
+
+# --------------------------------------------------------------------------
+# 校验上下文
+# --------------------------------------------------------------------------
+@dataclass
+class Where:
+    """文件在目录结构里的位置，用来和文件里的 name、version 对照。"""
+
+    package: Optional[str] = None  # 期望的包名（来自包目录名）
+    version_dir: Optional[str] = None  # 期望的版本目录名
+    file_path: Optional[Path] = None  # 文件本身
+
+
+class Context:
+    """一次校验用到的规范文件和选项。"""
+
+    def __init__(
+        self,
+        spec_root: Path = SPEC_ROOT,
+        taxonomy_path: Optional[Path] = None,
+        lenient: bool = False,
+        forbidden_paths: Sequence[str] = (),
+    ):
+        self.spec_root = Path(spec_root)
+        self.registry = SchemaRegistry(self.spec_root / "schema")
+        self.taxonomy = load_taxonomy(taxonomy_path or self.spec_root / "taxonomy.json")
+        self.lenient = lenient
+        self.forbidden_paths = tuple(DEFAULT_FORBIDDEN_PATHS) + tuple(forbidden_paths)
+        self.runtimes: Optional[RuntimesRegistry] = None
+        self._runtimes_searched = False
+        self._ecosystems: Optional[Set[str]] = None
+
+    def ecosystems(self) -> Set[str]:
+        """已登记的生态名：schema/ecosystems/ 下 <生态名>.schema.json 的文件名。"""
+        if self._ecosystems is None:
+            directory = self.spec_root / "schema" / ECOSYSTEMS_DIRNAME
+            self._ecosystems = set()
+            try:
+                for entry in directory.iterdir():
+                    if entry.is_file() and entry.name.endswith(ECOSYSTEM_SUFFIX):
+                        self._ecosystems.add(entry.name[: -len(ECOSYSTEM_SUFFIX)])
+            except OSError:
+                pass
+        return self._ecosystems
+
+    def when_variables(self, ecosystem: Optional[str]) -> Dict[str, str]:
+        """when 表达式里可以用的变量及其类型：通用的，加上生态增补的。"""
+        variables: Dict[str, str] = {}
+        sources = [self.spec_root / "schema" / "common" / "basics.schema.json"]
+        if ecosystem:
+            sources.append(self.spec_root / "schema" / ECOSYSTEMS_DIRNAME / ("%s%s" % (ecosystem, ECOSYSTEM_SUFFIX)))
+        for source in sources:
+            if not source.is_file():
+                continue
+            for name, spec in _as_dict(self.registry.document(source).get("x-when-variables")).items():
+                variables[name] = str(_as_dict(spec).get("type", "string"))
+        return variables
+
+
+def _kind_of(doc: Any) -> Optional[str]:
+    kind = _as_dict(doc).get("kind")
+    return kind if isinstance(kind, str) else None
+
+
+def _check_placeholders(doc: Dict[str, Any]) -> List[Issue]:
+    issues: List[Issue] = []
+    for pointer, s in _walk_strings(doc):
+        m = PLACEHOLDER_RE.search(s)
+        if m:
+            issues.append(error("template/placeholder", "模板占位符 %s 没有替换" % m.group(0), pointer))
+    return issues
+
+
+def _check_identity(doc: Dict[str, Any], where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    name = doc.get("name")
+    version = doc.get("version")
+    if where.package is not None and name != where.package:
+        issues.append(
+            error("name/mismatch", "文件里的包名是 %s，目录名是 %s" % (_show(name), _show(where.package)), "/name")
+        )
+    if where.version_dir is not None and isinstance(version, str):
+        # Python 的版本号可以带纪元（1!3.0.1），目录名里把 ! 换成 _；其他生态原样比较。
+        if _as_dict(doc.get("ecosystem")).get("name") == "python":
+            expected = version.replace("!", "_")
+        else:
+            expected = version
+        if where.version_dir != expected:
+            issues.append(
+                error(
+                    "version/mismatch",
+                    "文件里的版本是 %s，版本目录名应是 %s，实际是 %s"
+                    % (_show(version), _show(expected), _show(where.version_dir)),
+                    "/version",
+                )
+            )
+    if _as_dict(doc.get("ecosystem")).get("name") == "python":
+        if isinstance(name, str) and not PEP503_NAME_RE.match(name):
+            issues.append(
+                error(
+                    "name/normalized",
+                    "Python 的包名应按 PEP 503 规范化：全部小写，连续的 -、_、. 合并为 -",
+                    "/name",
+                )
+            )
+    return issues
+
+
+def _matrix_issues(doc: Dict[str, Any], ecosystem: Optional[str], ctx: Context) -> Tuple[List[Issue], Optional[List[str]]]:
+    """检查构建矩阵。返回 (问题, 构建矩阵的运行时键；无法确定时为 None)。"""
+    issues: List[Issue] = []
+    has_matrix = isinstance(doc.get("matrix"), dict)
+    keys = [k for k in _as_list(_as_dict(doc.get("matrix")).get("runtimes")) if isinstance(k, str)]
+    registry = ctx.runtimes
+    if registry is None:
+        if has_matrix or _walk_whens(doc):
+            issues.append(
+                warning(
+                    "matrix/no-registry",
+                    "没有找到运行时登记文件，没有检查 matrix_note 和 when 是否在构建矩阵上成立；用 --runtimes 指定",
+                )
+            )
+        return issues, None
+    if ecosystem is not None and registry.ecosystem not in (None, ecosystem):
+        if has_matrix or _walk_whens(doc):
+            issues.append(
+                warning(
+                    "matrix/ecosystem-mismatch",
+                    "运行时登记文件 %s 登记的是生态 %s 的运行时，与这个文件的生态 %s 不一致，"
+                    "没有检查 matrix_note 和 when 是否在构建矩阵上成立；用 --runtimes 指定生态 %s 的登记文件"
+                    % (registry.path, _show(registry.ecosystem), _show(ecosystem), _show(ecosystem)),
+                )
+            )
+        return issues, None
+    if has_matrix:
+        for i, k in enumerate(keys):
+            if k not in registry.entries:
+                issues.append(
+                    error(
+                        "matrix/unknown-runtime",
+                        "运行时键 %s 不在运行时登记文件里（可选：%s）"
+                        % (_show(k), "、".join(registry.entries) or "无"),
+                        "/matrix/runtimes/%d" % i,
+                    )
+                )
+        default = [d for d in registry.default if d in registry.entries]
+        if default:
+            # 默认矩阵里的运行时只要有一个不在构建矩阵里，就要写 matrix_note 说明原因。
+            missing = [d for d in default if d not in keys]
+            if missing and "matrix_note" not in doc:
+                issues.append(
+                    error(
+                        "matrix/note-required",
+                        "构建矩阵没有包含默认矩阵（%s）里的全部运行时，缺少 %s，必须用 matrix_note 写明原因"
+                        % ("、".join(default), "、".join(missing)),
+                    )
+                )
+            outside = [k for k in keys if k not in default]
+            if outside:
+                issues.append(
+                    warning(
+                        "matrix/outside-default",
+                        "构建矩阵里有不在默认矩阵（%s）中的运行时：%s"
+                        % ("、".join(default), "、".join(outside)),
+                    )
+                )
+    return issues, registry.matrix_for(doc)
+
+
+def _check_whens(doc: Dict[str, Any], ecosystem: Optional[str], ctx: Context, matrix: Optional[List[str]]) -> List[Issue]:
+    """检查 when 表达式的语法和变量，并报告在构建矩阵的所有单元上都不成立的条件。"""
+    issues: List[Issue] = []
+    whens = _walk_whens(doc)
+    if not whens:
+        return issues
+    variables = ctx.when_variables(ecosystem)
+    registry = ctx.runtimes
+    for pointer, expr in whens:
+        try:
+            node = parse_when(expr)
+        except WhenError as e:
+            issues.append(error("when/syntax", "when 表达式有误：%s（实际是 %s）" % (e, _show(expr)), pointer))
+            continue
+        problem = check_when(node, variables)
+        if problem:
+            issues.append(error("when/invalid", "when 表达式有误：%s（实际是 %s）" % (problem, _show(expr)), pointer))
+            continue
+        if matrix and registry is not None:
+            cells = [c for c in (registry.cell(k) for k in matrix) if c is not None]
+            if cells and not any(eval_when(node, c, variables) for c in cells):
+                issues.append(
+                    warning(
+                        "when/never-true",
+                        "在构建矩阵的所有单元（%s）上都不成立" % "、".join(matrix),
+                        pointer,
+                    )
+                )
+    return issues
+
+
+def _check_patch_format(path: Path, pointer: str) -> List[Issue]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    lines = text.splitlines()
+    if not any(line.startswith("@@ ") for line in lines):
+        return [error("patch/format", "不是 unified diff：找不到 @@ 开头的块头", pointer)]
+    for line in lines:
+        if line.startswith("--- ") or line.startswith("+++ "):
+            target = line[4:].split("\t")[0]
+            if "/" not in target:
+                return [
+                    warning(
+                        "patch/p-level",
+                        "补丁里的路径 %s 不带目录前缀，可能无法用 -p1 应用" % _show(target),
+                        pointer,
+                    )
+                ]
+    return []
+
+
+def _patch_numbers(patches: List[Any]) -> List[int]:
+    """清单里各补丁的编号，从小到大。"""
+    numbers = []
+    for p in patches:
+        f = _as_dict(p).get("file")
+        m = PATCH_FILE_RE.match(f) if isinstance(f, str) else None
+        if m:
+            numbers.append(int(m.group(1)))
+    return sorted(numbers)
+
+
+def _check_patch_files(patches: List[Any], version_dir: Path) -> List[Issue]:
+    issues: List[Issue] = []
+    registered: Set[str] = set()
+    for i, p in enumerate(patches):
+        entry = _as_dict(p)
+        f = entry.get("file")
+        if not isinstance(f, str):
+            continue
+        m = PATCH_FILE_RE.match(f)
+        if m:
+            registered.add(f)
+        path = version_dir / f
+        pointer = "/patches/%d" % i
+        if not path.is_file() or version_dir.resolve() not in path.resolve().parents:
+            issues.append(error("patch/missing", "补丁文件不存在：%s" % f, pointer + "/file"))
+            continue
+        actual = _sha256_file(path)
+        if actual != entry.get("sha256"):
+            issues.append(
+                error(
+                    "patch/hash",
+                    "补丁的 sha256 不一致：清单里是 %s，文件实际是 %s"
+                    % (_show(entry.get("sha256")), actual),
+                    pointer + "/sha256",
+                )
+            )
+        issues.extend(_check_patch_format(path, pointer + "/file"))
+    numbers = _patch_numbers(patches)
+    expected = list(range(1, len(numbers) + 1))
+    if numbers != expected:
+        issues.append(
+            error(
+                "patch/numbering",
+                "补丁应从 0001 开始连续编号；现在是 %s，应为 %s"
+                % (
+                    "、".join("%04d" % n for n in sorted(numbers)) or "没有编号",
+                    "、".join("%04d" % n for n in expected),
+                ),
+            )
+        )
+    patches_dir = version_dir / "patches"
+    if patches_dir.is_dir():
+        on_disk = {
+            str(p.relative_to(version_dir)).replace(os.sep, "/")
+            for p in patches_dir.rglob("*")
+            if p.is_file()
+        }
+        for extra in sorted(on_disk - registered):
+            issues.append(error("patch/unregistered", "patches/ 里有未登记的文件：%s" % extra))
+    return issues
+
+
+def _check_hardcoded_paths(version_dir: Path, ctx: Context) -> List[Issue]:
+    issues: List[Issue] = []
+    for sub in ("build", "tests"):
+        root = version_dir / sub
+        if not root.is_dir():
+            continue
+        for p in sorted(root.rglob("*")):
+            if not p.is_file():
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            rel = "%s/%s" % (sub, "/".join(p.relative_to(root).parts))
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if PATH_ALLOW_MARKER in line:
+                    continue
+                for prefix in ctx.forbidden_paths:
+                    if prefix in line:
+                        issues.append(
+                            error(
+                                "script/hardcoded-path",
+                                "写死了本机路径 %s…，应通过环境变量获取；确实需要判断这个路径时在行内加 %s"
+                                % (prefix, PATH_ALLOW_MARKER),
+                                "",
+                                "%s:%d" % (rel, lineno),
+                            )
+                        )
+    return issues
+
+
+def _check_test_decl(test: Dict[str, Any], ctx: Context, version_dir: Optional[Path]) -> List[Issue]:
+    issues: List[Issue] = []
+    if version_dir is not None:
+        script = test.get("script")
+        if isinstance(script, str):
+            path = version_dir / script
+            if not path.is_file() or version_dir.resolve() not in path.resolve().parents:
+                issues.append(error("script/missing", "测试脚本不存在：%s" % script, "/test/script"))
+    for i, cmd in enumerate(_as_list(test.get("commands"))):
+        text = cmd if isinstance(cmd, str) else _as_dict(cmd).get("run")
+        if not isinstance(text, str) or PATH_ALLOW_MARKER in text:
+            continue
+        for prefix in ctx.forbidden_paths:
+            if prefix in text:
+                issues.append(
+                    error(
+                        "command/hardcoded-path",
+                        "命令里写死了本机路径 %s…，应通过环境变量获取" % prefix,
+                        "/test/commands/%d" % i,
+                    )
+                )
+    return issues
+
+
+def check_package(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    issues.extend(ctx.taxonomy.category_issues(doc.get("category"), doc.get("topics")))
+    for facet in ("role", "interface", "audience", "languages"):
+        if facet in doc:
+            issues.extend(ctx.taxonomy.facet_issues(facet, doc[facet], "/" + facet))
+    if doc.get("taxonomy_version") != ctx.taxonomy.version:
+        issues.append(
+            warning(
+                "taxonomy/version",
+                "taxonomy_version 是 %s，当前分类词表的版本是 %s"
+                % (_show(doc.get("taxonomy_version")), _show(ctx.taxonomy.version)),
+                "/taxonomy_version",
+            )
+        )
+    if where.package is not None and doc.get("name") != where.package:
+        issues.extend(_check_identity(doc, where))
+    return issues
+
+
+def check_port(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    issues.extend(_check_identity(doc, where))
+    ecosystem = _as_dict(doc.get("ecosystem")).get("name")
+    matrix_issues, matrix = _matrix_issues(doc, ecosystem, ctx)
+    issues.extend(matrix_issues)
+    issues.extend(_check_whens(doc, ecosystem, ctx, matrix))
+
+    patches = _as_list(doc.get("patches"))
+    if where.file_path is not None:
+        issues.extend(_check_patch_files(patches, where.file_path.parent))
+    else:
+        numbers = _patch_numbers(patches)
+        if numbers != list(range(1, len(numbers) + 1)):
+            issues.append(error("patch/numbering", "补丁应从 0001 开始连续编号"))
+    if "migration" not in doc:
+        for i, p in enumerate(map(_as_dict, patches)):
+            if p.get("origin") == "unknown":
+                issues.append(
+                    error(
+                        "patch/unknown-origin",
+                        "没有 migration 的条目里，补丁的 origin 不能是 unknown",
+                        "/patches/%d/origin" % i,
+                    )
+                )
+            if p.get("forwarded") == "unknown":
+                issues.append(
+                    error(
+                        "patch/unknown-forwarded",
+                        "没有 migration 的条目里，补丁的 forwarded 不能是 unknown",
+                        "/patches/%d/forwarded" % i,
+                    )
+                )
+
+    version_dir = where.file_path.parent if where.file_path is not None else None
+    eco = _as_dict(doc.get("ecosystem"))
+    if version_dir is not None and ecosystem == "python":
+        # 只针对 Python：它的扩展里有两个字段引用版本目录内的文件，被引用的文件必须存在。
+        for pointer, key in PYTHON_BUILD_FILE_FIELDS:
+            rel = eco.get(key)
+            if isinstance(rel, str):
+                path = version_dir / rel
+                if not path.is_file() or version_dir.resolve() not in path.resolve().parents:
+                    issues.append(error("script/missing", "文件不存在：%s" % rel, pointer))
+    if version_dir is not None:
+        issues.extend(_check_hardcoded_paths(version_dir, ctx))
+    issues.extend(_check_test_decl(_as_dict(doc.get("test")), ctx, version_dir))
+    return issues
+
+
+def check_compat(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    issues.extend(_check_identity(doc, where))
+    eco = _as_dict(doc.get("ecosystem"))
+    ecosystem = eco.get("name")
+    matrix_issues, matrix = _matrix_issues(doc, ecosystem, ctx)
+    issues.extend(matrix_issues)
+    issues.extend(_check_whens(doc, ecosystem, ctx, matrix))
+
+    install = eco.get("install")
+    if ecosystem == "python" and install in ("wheel", "sdist"):
+        for i, a in enumerate(_as_list(_as_dict(doc.get("source")).get("artifacts"))):
+            filename = _as_dict(a).get("filename")
+            if not isinstance(filename, str):
+                continue
+            is_wheel = filename.endswith(".whl")
+            if install == "wheel" and not is_wheel:
+                issues.append(
+                    error(
+                        "compat/install-mismatch",
+                        "install 是 wheel，但制品 %s 不是 wheel 文件" % _show(filename),
+                        "/source/artifacts/%d/filename" % i,
+                    )
+                )
+            if install == "sdist" and is_wheel:
+                issues.append(
+                    error(
+                        "compat/install-mismatch",
+                        "install 是 sdist，但制品 %s 是 wheel 文件" % _show(filename),
+                        "/source/artifacts/%d/filename" % i,
+                    )
+                )
+    version_dir = where.file_path.parent if where.file_path is not None else None
+    if version_dir is not None:
+        issues.extend(_check_hardcoded_paths(version_dir, ctx))
+    issues.extend(_check_test_decl(_as_dict(doc.get("test")), ctx, version_dir))
+    return issues
+
+
+def _time_order_issues(obj: Dict[str, Any], start: str, end: str, base: str) -> List[Issue]:
+    a, b = obj.get(start), obj.get(end)
+    if isinstance(a, str) and isinstance(b, str) and b < a:
+        return [
+            error(
+                "record/time-order",
+                "%s（%s）早于 %s（%s）" % (end, b, start, a),
+                "%s/%s" % (base, end),
+            )
+        ]
+    return []
+
+
+def _test_result_issues(test: Dict[str, Any], base: str) -> List[Issue]:
+    issues: List[Issue] = []
+    verdict = test.get("verdict")
+    failed = test.get("failed") or 0
+    errors = test.get("errors") or 0
+    if verdict == "pass" and (failed or errors):
+        issues.append(
+            error(
+                "result/verdict",
+                "测试结论是 pass，但有 %d 个失败、%d 个出错的用例" % (failed, errors),
+                base + "/verdict",
+            )
+        )
+    if verdict == "pass_with_known_failures" and not _as_list(test.get("known_failures_hit")):
+        issues.append(
+            error(
+                "result/verdict",
+                "测试结论是 pass_with_known_failures，但 known_failures_hit 是空的",
+                base + "/known_failures_hit",
+            )
+        )
+    if verdict == "not_run" and any(test.get(k) for k in ("passed", "failed", "errors", "skipped", "duration_sec")):
+        issues.append(
+            error(
+                "result/verdict",
+                "测试结论是 not_run，但用例计数或用时不是 0",
+                base + "/verdict",
+            )
+        )
+    return issues
+
+
+RECORD_IDENTITY_FIELDS = ("ecosystem", "name", "version", "runtime")
+
+
+def expected_record_id(kind: str, identity: Dict[str, Any]) -> str:
+    """记录编号：记录种类（文件的 kind）和 identity 里的四项，按固定顺序用换行符拼接后取 sha256。
+    写法见 docs/流程规则.md 的“记录编号 record_id”。"""
+    values = [kind] + [identity.get(k, "") for k in RECORD_IDENTITY_FIELDS]
+    return _sha256_text("\n".join(str(v) for v in values))
+
+
+def _record_id_issues(kind: str, doc: Dict[str, Any]) -> List[Issue]:
+    expected = expected_record_id(kind, _as_dict(doc.get("identity")))
+    if doc.get("record_id") == expected:
+        return []
+    return [
+        error(
+            "record/id",
+            "record_id 与按 kind 和 identity 重算的结果不一致，重算的结果是 %s" % expected,
+            "/record_id",
+        )
+    ]
+
+
+def _unknown_ecosystem_issues(name: Any, pointer: str, ctx: Context) -> List[Issue]:
+    """生态名必须对应 schema/ecosystems/ 下的一个 Schema 文件。"""
+    registered = ctx.ecosystems()
+    if isinstance(name, str) and name not in registered:
+        return [
+            error(
+                "ecosystem/unknown",
+                "生态 %s 没有登记：schema/%s/ 下没有 %s%s（已登记的生态：%s）"
+                % (
+                    _show(name),
+                    ECOSYSTEMS_DIRNAME,
+                    _show(name),
+                    ECOSYSTEM_SUFFIX,
+                    "、".join(sorted(registered)) or "无",
+                ),
+                pointer,
+            )
+        ]
+    return []
+
+
+def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    identity = _as_dict(doc.get("identity"))
+    issues.extend(_record_id_issues("build-record", doc))
+    runtime = _as_dict(doc.get("runtime"))
+    if runtime.get("key") != identity.get("runtime"):
+        issues.append(
+            error("record/runtime-key", "identity.runtime 与 runtime.key 不一致", "/runtime/key")
+        )
+    provenance = _as_dict(doc.get("provenance"))
+    issues.extend(_time_order_issues(provenance, "started_at", "finished_at", "/provenance"))
+    for key in _as_dict(provenance.get("build_parameters")):
+        if SECRET_KEY_RE.search(key):
+            issues.append(
+                error(
+                    "provenance/secret-like-key",
+                    "build_parameters 不能包含密钥类的键 %s" % _show(key),
+                    "/provenance/build_parameters/" + _esc(key),
+                )
+            )
+    result = _as_dict(doc.get("result"))
+    test = _as_dict(result.get("test"))
+    issues.extend(_test_result_issues(test, "/result/test"))
+    if result.get("build") == "failed" and test.get("verdict") not in ("not_run", "fail"):
+        issues.append(
+            warning(
+                "result/verdict",
+                "构建失败时测试结论应是 not_run 或 fail",
+                "/result/test/verdict",
+            )
+        )
+    if test.get("verdict") == "fail" and result.get("failure") is None:
+        issues.append(warning("result/failure", "测试没有通过，但 result.failure 是 null", "/result/failure"))
+    snapshot = _as_dict(doc.get("metadata_snapshot"))
+    snapshot_version = snapshot.get("taxonomy_version")
+    if snapshot_version != ctx.taxonomy.version:
+        # 词表的版本变了，快照是按旧版词表分类的：这份记录已经作废，不再拿当前词表检查它里面的分类
+        issues.append(
+            error(
+                "taxonomy/snapshot-version",
+                "metadata_snapshot.taxonomy_version 是 %s，当前分类词表的版本是 %s："
+                "这份构建记录已经作废，从记录存放处删除，等重新构建生成新的记录"
+                % (_show(snapshot_version), _show(ctx.taxonomy.version)),
+                "/metadata_snapshot/taxonomy_version",
+            )
+        )
+    else:
+        issues.extend(ctx.taxonomy.category_issues(snapshot.get("category"), snapshot.get("topics"), "/metadata_snapshot/"))
+    return issues
+
+def check_verify_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    identity = _as_dict(doc.get("identity"))
+    issues.extend(_record_id_issues("verify-record", doc))
+    runtime = _as_dict(doc.get("runtime"))
+    if runtime.get("key") != identity.get("runtime"):
+        issues.append(
+            error("record/runtime-key", "identity.runtime 与 runtime.key 不一致", "/runtime/key")
+        )
+    provenance = _as_dict(doc.get("provenance"))
+    issues.extend(_time_order_issues(provenance, "started_at", "finished_at", "/provenance"))
+    result = _as_dict(doc.get("result"))
+    test = _as_dict(doc.get("test"))
+    issues.extend(_test_result_issues(test, "/test"))
+    verdict = result.get("verdict")
+    tverdict = test.get("verdict")
+    if verdict == "pass" and tverdict not in ("pass", "pass_with_known_failures"):
+        issues.append(
+            error(
+                "result/verdict",
+                "result.verdict 是 pass，但 test.verdict 是 %s" % _show(tverdict),
+                "/result/verdict",
+            )
+        )
+    if verdict == "fail" and tverdict not in ("fail", "not_run"):
+        issues.append(
+            error(
+                "result/verdict",
+                "result.verdict 是 fail，但 test.verdict 是 %s" % _show(tverdict),
+                "/result/verdict",
+            )
+        )
+    return issues
+
+
+def check_runtimes(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    entries = _as_dict(doc.get("runtimes"))
+    for i, k in enumerate(_as_list(doc.get("default"))):
+        if k not in entries:
+            issues.append(
+                error(
+                    "runtimes/unknown-key",
+                    "默认矩阵里的 %s 不是 runtimes 里的键（可选：%s）"
+                    % (_show(k), "、".join(entries) or "无"),
+                    "/default/%d" % i,
+                )
+            )
+    return issues
+
+
+CHECKERS = {
+    "package": check_package,
+    "port": check_port,
+    "compat": check_compat,
+    "build-record": check_build_record,
+    "verify-record": check_verify_record,
+    "runtimes": check_runtimes,
+}
+
+
+def _ecosystem_of(doc: Dict[str, Any], kind: str) -> Tuple[Any, str]:
+    """生态名在文件里的位置：记录在 identity.ecosystem，运行时登记文件在 ecosystem。"""
+    if kind == "runtimes":
+        return doc.get("ecosystem"), "/ecosystem"
+    return _as_dict(doc.get("identity")).get("ecosystem"), "/identity/ecosystem"
+
+
+_CONDITION_SUFFIX_RE = re.compile(r"（条件：.*）$")
+
+
+def _without_condition(message: str) -> str:
+    """去掉附在报错后面的条件说明“（条件：…）”。"""
+    return _CONDITION_SUFFIX_RE.sub("", message)
+
+
+def _dedupe_issues(issues: List[Issue]) -> List[Issue]:
+    """同一个位置、同一个代码、去掉条件说明后文字相同的问题只保留一条。
+
+    生态扩展会再引用一次通用的定义（例如构建记录的 metadata_snapshot），同一个问题因此报两遍：
+    一条不带条件说明，来自通用部分；一条带“（条件：…）”，来自生态扩展那一段。两条说的是同一个要求，
+    而且通用部分已经要求每个生态都满足它，所以保留不带条件说明的那条：带条件说明的那条把适用范围说窄了。"""
+    kept: List[Issue] = []
+    position: Dict[Tuple[str, str, str, str], int] = {}
+    for issue in issues:
+        plain = _without_condition(issue.message)
+        key = (issue.code, issue.path, issue.location, plain)
+        if key not in position:
+            position[key] = len(kept)
+            kept.append(issue)
+        elif issue.message == plain and kept[position[key]].message != plain:
+            kept[position[key]] = issue
+    return kept
+
+
+def validate_document(doc: Dict[str, Any], kind: str, ctx: Context, where: Where) -> List[Issue]:
+    """按 Schema 校验一个文件；通过之后再做交叉检查。模板占位符和生态名的检查总是先做。
+    返回的问题里没有重复（见 _dedupe_issues）。"""
+    return _dedupe_issues(_validate_document(doc, kind, ctx, where))
+
+
+def _validate_document(doc: Dict[str, Any], kind: str, ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    if kind in ("package", "port", "compat"):
+        issues.extend(_check_placeholders(doc))
+    if kind in ("build-record", "verify-record", "runtimes"):
+        # 放在 Schema 校验之前：未登记的生态会被“不允许扩展字段”的规则拒绝，先说清楚真正的原因
+        name, pointer = _ecosystem_of(doc, kind)
+        issues.extend(_unknown_ecosystem_issues(name, pointer, ctx))
+    failed = False
+    for path, keyword, msg in ctx.registry.validate(doc, KIND_SCHEMA[kind]):
+        if ctx.lenient and keyword in ("additionalProperties", "unevaluatedProperties"):
+            continue
+        failed = True
+        issues.append(error("schema/" + keyword, msg, path))
+    if failed:
+        issues.append(
+            warning("cross/skipped", "文件没有通过 Schema 校验，没有做交叉检查；先修正上面的错误")
+        )
+        return issues
+    issues.extend(CHECKERS[kind](doc, ctx, where))
+    return issues
+
+
+# --------------------------------------------------------------------------
+# 按目录结构扫描
+# --------------------------------------------------------------------------
+def detect_target(path: Path) -> str:
+    if path.is_file():
+        return "file"
+    if not path.is_dir():
+        return "missing"
+    if (path / "packages").is_dir():
+        return "repo"
+    if (path / "package.json").is_file():
+        return "package"
+    if (path / "port.json").is_file() or (path / "compat.json").is_file():
+        return "version"
+    if path.name == "packages" or any(
+        p.is_dir() and FIRST_CHAR_RE.match(p.name) for p in path.iterdir()
+    ):
+        return "packages"
+    return "unknown"
+
+
+def _peek_json(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _ensure_runtimes(ctx: Context, report: Report, explicit: Optional[Path], search_roots: Sequence[Optional[Path]]) -> None:
+    """读取运行时登记文件（优先用指定的，否则在仓库里找）；一次校验里只做一次。"""
+    if ctx._runtimes_searched:
+        return
+    ctx._runtimes_searched = True
+    found = explicit
+    if found is None:
+        for root in search_roots:
+            if root is not None:
+                found = find_runtimes_file(root)
+                if found is not None:
+                    break
+    if found is None:
+        return
+    doc, issues = load_json_file(found)
+    result = FileResult(_display(found), "runtimes", issues)
+    if doc is not None:
+        if _kind_of(doc) == "runtimes":
+            issues.extend(validate_document(doc, "runtimes", ctx, Where(file_path=found)))
+            ctx.runtimes = RuntimesRegistry(doc, _display(found))
+            report.runtimes_file = _display(found)
+        else:
+            issues.append(
+                error("kind/mismatch", "用作运行时登记文件的文件，kind 应是 runtimes，实际是 %s" % _show(_kind_of(doc)))
+            )
+    report.files.append(result)
+
+
+def _repo_root_of(start: Path) -> Optional[Path]:
+    for p in [start] + list(start.parents):
+        if (p / "packages").is_dir():
+            return p
+    return None
+
+
+def scan_file(path: Path, ctx: Context) -> FileResult:
+    doc, issues = load_json_file(path)
+    kind = _kind_of(doc)
+    if doc is not None:
+        if kind not in KIND_SCHEMA:
+            issues.append(
+                error(
+                    "kind/unknown",
+                    "无法确定文件种类：kind 是 %s；文件里的 kind 应是 %s 之一"
+                    % (_show(_kind_of(doc)), "、".join(sorted(KIND_SCHEMA))),
+                )
+            )
+        else:
+            issues.extend(validate_document(doc, kind, ctx, Where(file_path=path)))
+    return FileResult(_display(path), kind if kind in KIND_SCHEMA else None, issues)
+
+
+def scan_version(version_dir: Path, ctx: Context, package: Optional[str]) -> List[FileResult]:
+    entries = sorted(version_dir.iterdir())
+    names = {e.name for e in entries}
+    results: List[FileResult] = []
+    if "port.json" not in names and "compat.json" not in names:
+        return [
+            FileResult(
+                _display(version_dir),
+                None,
+                [error("dir/neither", "版本目录里必须有 port.json 或 compat.json，现在两个都没有")],
+            )
+        ]
+    extra = [e.name for e in entries if e.name not in VERSION_ENTRY_DIRS]
+    for filename, kind in (("port.json", "port"), ("compat.json", "compat")):
+        path = version_dir / filename
+        if not path.is_file():
+            continue
+        issues: List[Issue] = []
+        if "port.json" in names and "compat.json" in names and not results:
+            issues.append(error("dir/both", "同一个版本目录里 port.json 和 compat.json 只能有一个"))
+        for name in extra:
+            issues.append(
+                warning(
+                    "dir/unexpected-entry",
+                    "版本目录里只能有 port.json 或 compat.json 以及 patches/、build/、tests/，发现了 %s" % name,
+                )
+            )
+        doc, load_issues = load_json_file(path)
+        issues.extend(load_issues)
+        if doc is not None:
+            if _kind_of(doc) != kind:
+                issues.append(
+                    error("kind/mismatch", "文件名是 %s，但 kind 是 %s" % (filename, _show(_kind_of(doc))))
+                )
+            else:
+                where = Where(package=package, version_dir=version_dir.name, file_path=path)
+                issues.extend(validate_document(doc, kind, ctx, where))
+        results.append(FileResult(_display(path), kind, issues))
+    return results
+
+
+def scan_package(package_dir: Path, ctx: Context, expected_first: Optional[str] = None) -> List[FileResult]:
+    issues: List[Issue] = []
+    if expected_first and not package_dir.name.startswith(expected_first):
+        issues.append(
+            error(
+                "dir/first-char-mismatch",
+                "包目录 %s 不在以它的首字符命名的目录 %s 下" % (package_dir.name, expected_first),
+            )
+        )
+    package_file = package_dir / "package.json"
+    package_doc: Optional[Dict[str, Any]] = None
+    if not package_file.is_file():
+        issues.append(error("dir/missing-package", "包目录里缺少 package.json"))
+    else:
+        doc, load_issues = load_json_file(package_file)
+        issues.extend(load_issues)
+        if doc is not None:
+            if _kind_of(doc) != "package":
+                issues.append(error("kind/mismatch", "package.json 的 kind 应是 package，实际是 %s" % _show(_kind_of(doc))))
+            else:
+                package_doc = doc
+                issues.extend(validate_document(doc, "package", ctx, Where(package=package_dir.name, file_path=package_file)))
+
+    version_dirs: List[Path] = []
+    for entry in sorted(package_dir.iterdir()):
+        if entry.is_dir():
+            version_dirs.append(entry)
+        elif entry.name != "package.json":
+            issues.append(
+                warning("dir/unexpected-entry", "包目录里只能有 package.json 和版本目录，发现了 %s" % entry.name)
+            )
+
+    # package.json 没有生态扩展部分；生态从同一个包的版本文件推断，用来决定包名的规范化规则。
+    if package_doc is not None:
+        ecosystems: Set[str] = set()
+        for vd in version_dirs:
+            for filename in ("port.json", "compat.json"):
+                sibling = _peek_json(vd / filename)
+                if sibling is None:
+                    continue
+                name = _as_dict(sibling.get("ecosystem")).get("name")
+                if isinstance(name, str):
+                    ecosystems.add(name)
+        if ecosystems == {"python"}:
+            name = package_doc.get("name")
+            if isinstance(name, str) and not PEP503_NAME_RE.match(name):
+                issues.append(
+                    error(
+                        "name/normalized",
+                        "Python 的包名应按 PEP 503 规范化：全部小写，连续的 -、_、. 合并为 -",
+                        "/name",
+                    )
+                )
+
+    results = [FileResult(_display(package_file), "package", issues)]
+    for vd in version_dirs:
+        results.extend(scan_version(vd, ctx, package_dir.name))
+    return results
+
+
+def scan_packages(packages_dir: Path, ctx: Context) -> List[FileResult]:
+    results: List[FileResult] = []
+    if not packages_dir.is_dir():
+        return [
+            FileResult(
+                _display(packages_dir),
+                None,
+                [error("repo/no-packages", "没有 packages/ 目录，这里不是一个适配仓库")],
+            )
+        ]
+    for first in sorted(packages_dir.iterdir()):
+        if first.is_file():
+            results.append(
+                FileResult(_display(first), None, [error("dir/stray-file", "packages/ 下只能放以包名首字符命名的目录")])
+            )
+            continue
+        if not FIRST_CHAR_RE.match(first.name):
+            results.append(
+                FileResult(
+                    _display(first),
+                    None,
+                    [error("dir/first-char", "目录名 %s 应是包名的首字符（一个字母或数字）" % _show(first.name))],
+                )
+            )
+        for package_dir in sorted(first.iterdir()):
+            if package_dir.is_file():
+                results.append(
+                    FileResult(
+                        _display(package_dir),
+                        None,
+                        [error("dir/stray-file", "packages/%s/ 下只能放包目录" % first.name)],
+                    )
+                )
+                continue
+            results.extend(scan_package(package_dir, ctx, expected_first=first.name))
+    return results
+
+
+def validate_target(path: Path, ctx: Context, report: Report, runtimes: Optional[Path] = None) -> None:
+    target = detect_target(path)
+    if target in ("repo", "packages"):
+        search_roots = [path] if target == "repo" else [path.parent]
+    elif target in ("package", "version"):
+        search_roots = [_repo_root_of(path)]
+    elif target == "file" and _kind_of(_peek_json(path)) != "runtimes":
+        # 单个文件也从它所在的仓库根目录找登记文件；登记文件本身不需要再找一个。
+        search_roots = [_repo_root_of(path)]
+    else:
+        search_roots = []
+    _ensure_runtimes(ctx, report, runtimes, search_roots)
+    if target == "file":
+        report.files.append(scan_file(path, ctx))
+    elif target in ("repo", "packages"):
+        report.files.extend(scan_packages(path if target == "packages" else path / "packages", ctx))
+    elif target == "package":
+        report.files.extend(scan_package(path, ctx))
+    elif target == "version":
+        report.files.extend(scan_version(path, ctx, None))
+    elif target == "missing":
+        report.files.append(FileResult(_display(path), None, [error("io/not-found", "路径不存在")]))
+    else:
+        report.files.append(
+            FileResult(
+                _display(path),
+                None,
+                [
+                    error(
+                        "target/unknown",
+                        "不认识的目录：这里没有 packages/、package.json、port.json 或 compat.json；校验单个文件时直接给出文件路径",
+                    )
+                ],
+            )
+        )
+
+
+# --------------------------------------------------------------------------
+# 输出
+# --------------------------------------------------------------------------
+def _issue_order(issue: Issue) -> Tuple[int, str, str, str]:
+    """错误的排在前，警告的排在后；同一类里按位置排序。"""
+    return (0 if issue.severity == "error" else 1, issue.path, issue.location, issue.code)
+
+
+def format_report(report: Report) -> str:
+    lines: List[str] = []
+    if report.runtimes_file:
+        lines.append("运行时登记文件：%s" % report.runtimes_file)
+    clean = 0
+    for fr in report.files:
+        header = fr.path + ("（%s）" % fr.kind if fr.kind else "")
+        if not fr.issues:
+            lines.append("通过  " + header)
+            clean += 1
+            continue
+        lines.append(header)
+        for issue in sorted(fr.issues, key=_issue_order):
+            where = issue.path or issue.location
+            prefix = "  %s %s  " % ("错误" if issue.severity == "error" else "警告", where)
+            lines.append("%s%s  [%s]" % (prefix, issue.message, issue.code))
+    lines.append(
+        "合计：检查了 %d 项，%d 项通过，%d 个错误，%d 个警告"
+        % (len(report.files), clean, report.error_count, report.warning_count)
+    )
+    return "\n".join(lines)
+
+
+def report_failed(report: Report, strict: bool) -> bool:
+    """退出码和 --json 的 ok 共用的判定：有错误算失败；加了 --strict 时，有警告也算。"""
+    return report.error_count > 0 or (strict and report.warning_count > 0)
+
+
+def report_to_json(report: Report, strict: bool = False) -> Dict[str, Any]:
+    return {
+        "tool_version": __version__,
+        "ok": not report_failed(report, strict),
+        "items_checked": len(report.files),
+        "error_count": report.error_count,
+        "warning_count": report.warning_count,
+        "runtimes_file": report.runtimes_file,
+        "files": [
+            {
+                "path": fr.path,
+                "kind": fr.kind,
+                "issues": [
+                    {
+                        "severity": i.severity,
+                        "code": i.code,
+                        "path": i.path,
+                        "location": i.location,
+                        "message": i.message,
+                    }
+                    for i in sorted(fr.issues, key=_issue_order)
+                ],
+            }
+            for fr in report.files
+        ],
+    }
+
+
+# --------------------------------------------------------------------------
+# 入口
+# --------------------------------------------------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="validate",
+        description="ohos-ports-spec 的校验工具：按 Schema 校验元数据文件，并做交叉检查。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误或工具自身出错。\n"
+            "--json 输出里的 ok 与退出码同口径。\n"
+            "没有给路径时校验当前目录。"
+        ),
+    )
+    parser.add_argument("paths", nargs="*", help="要校验的文件或目录")
+    parser.add_argument("--repo", metavar="ROOT", help="校验整个仓库（有 packages/ 目录的根目录）")
+    parser.add_argument("--runtimes", metavar="FILE", help="运行时登记文件；默认在仓库里找 runtimes.json 或 builders/runtimes.json")
+    parser.add_argument("--taxonomy", metavar="FILE", help="分类词表（默认用本仓库的 taxonomy.json）")
+    parser.add_argument("--forbid-path", action="append", default=[], metavar="PREFIX", help="额外禁止写死的路径前缀，可以重复")
+    parser.add_argument("--json", action="store_true", help="输出机器可读的 JSON")
+    parser.add_argument("--strict", action="store_true", help="有警告时退出码也非零")
+    parser.add_argument("--lenient", action="store_true", help="忽略 Schema 里没有定义的字段")
+    parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
+    return parser
+
+
+def run(args: argparse.Namespace) -> Tuple[Report, int]:
+    taxonomy = Path(args.taxonomy) if args.taxonomy else None
+    runtimes = Path(args.runtimes) if args.runtimes else None
+    ctx = Context(taxonomy_path=taxonomy, lenient=args.lenient, forbidden_paths=args.forbid_path)
+    report = Report()
+    if args.repo:
+        targets = [Path(args.repo)]
+    elif args.paths:
+        targets = [Path(p) for p in args.paths]
+    else:
+        targets = [Path.cwd()]
+    for target in targets:
+        validate_target(target, ctx, report, runtimes)
+    code = EXIT_ISSUES if report_failed(report, args.strict) else EXIT_OK
+    return report, code
+
+
+def _tolerant_output(stream: Any) -> None:
+    """输出环境编码不了某些字符时（例如不是 UTF-8 的终端），用替换字符代替，不让打印本身出错。"""
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure is None:
+        return
+    try:
+        reconfigure(errors="replace")
+    except (ValueError, OSError):
+        pass  # 流已经关闭，或者不能重新设置
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.repo and args.paths:
+        parser.error("--repo 和路径不能同时给出")
+    if args.strict and args.lenient:
+        parser.error("--strict 和 --lenient 不能同时使用")
+    _tolerant_output(sys.stdout)
+    _tolerant_output(sys.stderr)
+    try:
+        report, code = run(args)
+        if args.json:
+            print(json.dumps(report_to_json(report, args.strict), ensure_ascii=False, indent=2))
+        else:
+            print(format_report(report))
+    except SpecError as e:
+        print("错误：%s" % e, file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as e:  # 工具自身的缺陷或运行环境的问题，不是被校验文件的问题
+        print(
+            "校验工具自身出错：%s: %s\n"
+            "退出码 2 表示工具出错，不是文件有问题。请把上面的信息、运行的命令和涉及的文件提交到 %s。"
+            % (type(e).__name__, e, ISSUES_URL),
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "version/mismatch",
+      "file": "packages/m/moonkite-fib/1.1.0/compat.json",
+      "path": "/version"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,15 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "dir/first-char-mismatch",
+      "file": "packages/s/StarLamp_FFT/package.json"
+    },
+    {
+      "code": "name/mismatch",
+      "file": "packages/s/StarLamp_FFT/package.json",
+      "path": "/name"
+    }
+  ],
+  "warnings": []
+}

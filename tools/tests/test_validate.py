@@ -1,0 +1,1383 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""tools/validate 的测试。
+
+在仓库根目录运行：
+    python3 -m unittest discover -s tools/tests
+只依赖标准库。其中“与参照实现核对”的测试需要第三方的 jsonschema，没有安装时会跳过。
+"""
+from __future__ import annotations
+
+import ast
+import contextlib
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tools" / "fixtures"
+EXAMPLE = ROOT / "examples" / "packages" / "m" / "moonkite-fib"
+SCHEMA_DIR = ROOT / "schema"
+
+try:
+    import jsonschema  # type: ignore
+    from referencing import Registry, Resource  # type: ignore
+except ImportError:  # 目标机器上只保证有标准库
+    jsonschema = None
+    Registry = Resource = None
+
+
+def _load_module(name: str, path: Path):
+    """把没有 .py 扩展名的脚本文件当作模块加载（需要登记到 sys.modules，dataclass 才能工作）。"""
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+V = _load_module("ohos_ports_spec_validate", ROOT / "tools" / "validate")
+
+
+def run(args, cwd=None):
+    """在进程内运行校验工具（带 --json），返回 (退出码, JSON 输出)。"""
+    out = io.StringIO()
+    old = os.getcwd()
+    try:
+        if cwd:
+            os.chdir(cwd)
+        with contextlib.redirect_stdout(out):
+            code = V.main([str(a) for a in args] + ["--json"])
+    finally:
+        os.chdir(old)
+    return code, json.loads(out.getvalue())
+
+
+def usage_code(args):
+    """用法错误时 argparse 以 SystemExit(2) 退出；返回退出码。"""
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        with unittest.TestCase().assertRaises(SystemExit) as cm:
+            V.main([str(a) for a in args])
+    return cm.exception.code
+
+
+def issues_by_file(result, suffix):
+    return [i for f in result["files"] if f["path"].replace("\\", "/").endswith(suffix) for i in f["issues"]]
+
+
+def matches(issue, spec):
+    if issue["code"] != spec["code"]:
+        return False
+    if "path" in spec and issue["path"] != spec["path"]:
+        return False
+    if "message_contains" in spec and spec["message_contains"] not in issue["message"]:
+        return False
+    return True
+
+
+def all_errors(result):
+    return [i for f in result["files"] for i in f["issues"] if i["severity"] == "error"]
+
+
+def all_warnings(result):
+    return [i for f in result["files"] for i in f["issues"] if i["severity"] == "warning"]
+
+
+def duplicates(result):
+    """同一个文件里，同一个位置、同一个代码、去掉条件说明后文字相同的问题，出现多于一次的那些。"""
+    found = []
+    for f in result["files"]:
+        keys = [(i["code"], i["path"], i.get("location", ""), re.sub(r"（条件：.*）$", "", i["message"])) for i in f["issues"]]
+        found += sorted({k for k in keys if keys.count(k) > 1})
+    return found
+
+
+def unreleased_is_empty(changelog: str) -> bool:
+    """CHANGELOG 的 Unreleased 一节里没有记任何改动：没有条目（以“- ”开头的行），也没有分类小标题（###）。没有这一节也算空。"""
+    match = re.search(r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", changelog, re.S | re.M)
+    if match is None:
+        return True
+    return not re.search(r"^\s*(?:- |### )", match.group(1), re.M)
+
+
+def _walk_json(node, on_string):
+    """访问文档里所有的字符串，包括对象的键名。"""
+    if isinstance(node, str):
+        on_string(node)
+    elif isinstance(node, list):
+        for value in node:
+            _walk_json(value, on_string)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            on_string(key)
+            _walk_json(value, on_string)
+
+
+def schema_patterns():
+    """仓库所有 Schema 里用到的 pattern。"""
+    found = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "pattern" and isinstance(value, str):
+                    found.add(value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    for path in sorted(SCHEMA_DIR.rglob("*.json")):
+        walk(json.loads(path.read_text(encoding="utf-8")))
+    return sorted(found)
+
+
+def strings_in(node):
+    """文档里所有的字符串，包括键名。"""
+    out = set()
+    _walk_json(node, out.add)
+    return out
+
+
+def reference_documents():
+    """与参照实现核对的文档：全部样例、示例包和模板里能读成 JSON、而且 kind 是六种之一的文件。"""
+    docs = [p for p in (FIXTURES / "files").rglob("*.json") if p.name == "input.json" or p.parent.name == "valid"]
+    docs += [p for p in (FIXTURES / "repo").rglob("*.json") if p.name != "expect.json"]
+    docs += list(EXAMPLE.rglob("*.json")) + list((ROOT / "templates").glob("*.json"))
+    for path in docs:
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(doc, dict) and doc.get("kind") in V.KIND_SCHEMA:
+            yield path, doc
+
+
+def ends_with_newline(node) -> bool:
+    """文档里是否有字符串以换行符结尾。"""
+    return any(s.endswith("\n") for s in strings_in(node))
+
+
+def without_trailing_newline(node):
+    """深拷贝一份文档，去掉每个字符串末尾的一个换行符（键名不变）。"""
+    if isinstance(node, str):
+        return node[:-1] if node.endswith("\n") else node
+    if isinstance(node, list):
+        return [without_trailing_newline(value) for value in node]
+    if isinstance(node, dict):
+        return {key: without_trailing_newline(value) for key, value in node.items()}
+    return node
+
+
+class TestWhenExpressions(unittest.TestCase):
+    def test_parse_and_eval(self):
+        cases = [
+            ('runtime_version < "3.13"', {"runtime_version": "3.12"}, True),
+            ('runtime_version < "3.13"', {"runtime_version": "3.13"}, False),
+            ('runtime_version <= "3.12"', {"runtime_version": "3.12.0"}, True),
+            ('runtime_version == "3.12.15"', {"runtime_version": "3.12.15"}, True),
+            ('runtime == "python-3.12"', {"runtime": "python-3.12"}, True),
+            ('runtime != "python-3.12"', {"runtime": "python-3.13"}, True),
+            ('runtime_name == "python"', {"runtime_name": "python"}, True),
+            ('arch != "aarch64"', {"arch": "x86_64"}, True),
+            ('abi_generation >= 1 and api_level < 20', {"abi_generation": 2, "api_level": 26}, False),
+            ('abi_generation >= 1 or api_level < 20', {"abi_generation": 2, "api_level": 26}, True),
+            ('(arch == "aarch64" or arch == "x86_64") and runtime_version > "3.12.9"', {"arch": "x86_64", "runtime_version": "3.12.15"}, True),
+        ]
+        for expr, ctx, expected in cases:
+            node = V.parse_when(expr)
+            variables = {k: "version" if k.endswith("version") else ("integer" if k in ("abi_generation", "api_level") else "string") for k in ctx}
+            self.assertEqual(V.eval_when(node, ctx, variables), expected, expr)
+
+    def test_syntax_errors(self):
+        for expr in [
+            "",
+            "runtime_version",
+            "runtime_version <",
+            'runtime_version < 3.13',
+            "runtime_version < '3.13'",
+            "(runtime_version < \"3.13\"",
+            'runtime_version < "3.13")',
+            'and runtime_version < "3.13"',
+            'runtime_version < "3.13" runtime_version > "3.12"',
+            "3.13 < runtime_version",
+            "runtime version < \"3.13\"",
+        ]:
+            with self.assertRaises(V.WhenError, msg=expr):
+                V.parse_when(expr)
+
+    def test_check_when(self):
+        variables = {"runtime": "string", "runtime_name": "string", "runtime_version": "version", "abi_generation": "integer", "api_level": "integer", "arch": "string"}
+        self.assertIsNone(V.check_when(V.parse_when('runtime_version >= "3.12"'), variables))
+        self.assertIsNone(V.check_when(V.parse_when('runtime == "python-3.12"'), variables))
+        self.assertIn("未知的变量", V.check_when(V.parse_when('runtime_verion >= "3.12"'), variables))
+        # 运行时只用 runtime、runtime_name、runtime_version 表示；其他名字都是未知的变量
+        self.assertIn("未知的变量", V.check_when(V.parse_when('python_version >= "3.12"'), variables))
+        self.assertIn("整数", V.check_when(V.parse_when('api_level == "26"'), variables))
+        self.assertIn("双引号字符串", V.check_when(V.parse_when("arch == 26"), variables))
+        self.assertIn("== 和 !=", V.check_when(V.parse_when('arch < "b"'), variables))
+        self.assertIn("== 和 !=", V.check_when(V.parse_when('runtime < "python-3.13"'), variables))
+
+    def test_runtime_cell_and_declared_variables(self):
+        # 每个软件的运行时用“运行时的名字 + 运行时的具体版本”表示，取值来自运行时登记条目
+        expected = {"runtime": "python-3.13", "runtime_name": "python", "runtime_version": "3.13.11", "abi_generation": 1, "api_level": 26, "arch": "aarch64"}
+        registry = V.RuntimesRegistry(json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8")), "runtimes.json")
+        self.assertEqual(registry.cell("python-3.13"), expected)
+        self.assertEqual(registry.cell("pypy-3.10"), None)
+        declared = V.Context().when_variables("python")
+        self.assertEqual(set(declared), set(expected))
+        self.assertEqual(declared, V.Context().when_variables(None))
+
+    def test_compare_versions(self):
+        # 按 PEP 440 的次序：dev < a < b < rc < 正式版 < post；3.13 等于 3.13.0。
+        ordered = [
+            "3.9", "3.10", "3.12", "3.12.0",
+            "3.12.1rc1", "3.12.1", "3.12.1.post1",
+            "3.13.0.dev1", "3.13.0a1", "3.13.0a2", "3.13.0b2", "3.13.0rc1", "3.13.0", "3.13", "3.13.1",
+        ]
+        for a, b in zip(ordered, ordered[1:]):
+            self.assertLessEqual(V.compare_versions(a, b), 0, "%s <= %s" % (a, b))
+        self.assertEqual(V.compare_versions("3.12", "3.12.0"), 0)
+        self.assertLess(V.compare_versions("3.12.0dev1", "3.12.0a1"), 0)
+        self.assertLess(V.compare_versions("3.12.0a1", "3.12.0b1"), 0)
+        self.assertLess(V.compare_versions("3.12.0rc1", "3.12.0"), 0)
+        self.assertGreater(V.compare_versions("3.12.0", "3.12.0rc1"), 0)
+        self.assertLess(V.compare_versions("3.12.0", "3.12.0.post1"), 0)
+        self.assertLess(V.compare_versions("3.12", "3.13"), 0)
+        self.assertEqual(V.compare_versions("3.12.15", "3.12.15"), 0)
+
+
+class TestSchemaFiles(unittest.TestCase):
+    # 值是 Schema 的关键字，以及值是“Schema 列表”“名字到 Schema 的映射”的关键字。
+    SINGLE = {"items", "additionalProperties", "unevaluatedProperties", "not", "if", "then", "else", "propertyNames", "contains"}
+    MANY = {"allOf", "anyOf", "oneOf", "prefixItems"}
+    NAMED = {"properties", "patternProperties", "$defs", "dependentSchemas"}
+
+    def test_schemas_use_supported_keywords(self):
+        known_formats = set(V.FORMATS)
+
+        def walk(schema, where):
+            for key, value in schema.items():
+                if key not in V.SUPPORTED_KEYWORDS and not key.startswith("x-"):
+                    self.fail("%s 用了校验工具不支持的关键字 %r" % (where, key))
+                if key == "format":
+                    self.assertIn(value, known_formats, "%s 用了未实现的 format %r" % (where, value))
+                if key in self.SINGLE and isinstance(value, dict):
+                    walk(value, where)
+                elif key in self.MANY:
+                    for sub in value:
+                        walk(sub, where)
+                elif key in self.NAMED:
+                    for sub in value.values():
+                        walk(sub, where)
+
+        for path in sorted(SCHEMA_DIR.rglob("*.json")):
+            walk(json.loads(path.read_text(encoding="utf-8")), path.relative_to(ROOT).as_posix())
+
+    def test_kind_schema_table_points_to_existing_files(self):
+        for kind, filename in V.KIND_SCHEMA.items():
+            self.assertTrue((SCHEMA_DIR / filename).is_file(), kind)
+
+    def test_unregistered_ecosystem_enum_lists_registered_ecosystems(self):
+        # “生态名不在已登记的生态里”那一段用 not 加 enum 列出已登记的生态，必须与 schema/ecosystems/ 下的文件名一致，顺序不作要求；
+        # 登记新生态时漏改这里，新生态的扩展字段会被拒绝
+        registered = {p.name[: -len(V.ECOSYSTEM_SUFFIX)] for p in (SCHEMA_DIR / V.ECOSYSTEMS_DIRNAME).glob("*" + V.ECOSYSTEM_SUFFIX) if p.is_file()}
+        self.assertTrue(registered)
+        marker = "不在已登记的生态里"
+        for filename in ("runtimes.schema.json", "build-record.schema.json"):
+            with self.subTest(schema=filename):
+                doc = json.loads((SCHEMA_DIR / filename).read_text(encoding="utf-8"))
+                branches = [s for s in doc["allOf"] if marker in str(V._as_dict(s.get("if")).get("x-condition", ""))]
+                self.assertEqual(len(branches), 1, "allOf 里应当恰有一段条件是“生态名%s”的 if/then" % marker)
+                self.assertEqual(sorted(TestAddingEcosystem._find_not(branches[0]["if"])["enum"]), sorted(registered))
+
+    def test_taxonomy_is_consistent(self):
+        taxonomy = V.load_taxonomy(ROOT / "taxonomy.json")
+        self.assertEqual(len(taxonomy.categories), 16)
+        self.assertEqual(set(taxonomy.facets), {"role", "interface", "audience", "languages"})
+        # 适用人群与 PyPI 的 Intended Audience 分类器对应，不含 Religion
+        self.assertEqual(len(taxonomy.facets["audience"]), 13)
+        self.assertNotIn("Religion", taxonomy.facets["audience"])
+        # 实现语言是 GitHub Linguist 的编程语言清单（c++ 的 id 不按转写规则，也不收转写出的 cpp），加上 other
+        languages = taxonomy.facets["languages"]
+        self.assertEqual(len(languages), 590)
+        self.assertTrue({"python", "c", "c++", "rust", "go", "typescript", "zig", "shell", "assembly", "other"} <= languages)
+        self.assertTrue({"csharp", "ada", "objective-c", "objective-cpp", "plsql", "swift", "julia", "mojo", "verilog", "vhdl", "cobol"} <= languages, sorted(languages))
+        self.assertFalse({"cpp"} & languages)
+        topics = {t for ts in taxonomy.categories.values() for t in ts}
+        self.assertIn("computer-use", topics)
+        ids = [r["id"] for r in taxonomy.rules]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual({r["result"]["category"] for r in taxonomy.rules}, set(taxonomy.categories))
+
+
+class TestSingleFileFixtures(unittest.TestCase):
+    def test_valid_files_pass_without_warnings(self):
+        for path in sorted((FIXTURES / "files" / "valid").glob("*.json")):
+            with self.subTest(path=path.name):
+                code, result = run([path])
+                self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_rebuild_keeps_record_id(self):
+        # 输入不变时产物的 sha256 不变；输入变了，重新构建后更新同一条构建记录的 sha256 和发布时间，record_id 不变
+        valid = FIXTURES / "files" / "valid"
+        first = json.loads((valid / "build-record.json").read_text(encoding="utf-8"))
+        again = json.loads((valid / "build-record.republished.json").read_text(encoding="utf-8"))
+        self.assertEqual(first["identity"], again["identity"])
+        self.assertEqual(first["record_id"], again["record_id"])
+        self.assertEqual(first["artifact"]["filename"], again["artifact"]["filename"])
+        self.assertNotEqual(first["artifact"]["sha256"], again["artifact"]["sha256"])
+        self.assertLess(first["artifact"]["published_at"], again["artifact"]["published_at"])
+        for record in (first, again):
+            self.assertNotIn("revision", record["identity"])
+
+    def test_maintainers_optional_forms_pass(self):
+        # maintainers 本身可选；写了时每一项是对象，account 必填，email 和 url 可选
+        package = json.loads((FIXTURES / "files" / "valid" / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            package["maintainers"],
+            [{"account": "moonkite-maintainers", "email": "moonkite-maintainers@example.invalid", "url": "https://example.invalid/moonkite-maintainers"}],
+        )
+        forms = (
+            None,  # 省略
+            [],  # 空数组
+            [{"account": "moonkite-maintainers"}],  # 只有账号名
+            [{"account": "moonkite-maintainers", "email": "moonkite-maintainers@example.invalid"}],  # 账号名和邮箱
+            [{"account": "moonkite-maintainers", "url": "https://example.invalid/moonkite-maintainers"}],  # 账号名和地址
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "package.json"
+            for maintainers in forms:
+                with self.subTest(maintainers=maintainers):
+                    doc = dict(package)
+                    if maintainers is None:
+                        doc.pop("maintainers")
+                    else:
+                        doc["maintainers"] = maintainers
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path])
+                    self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_invalid_files_report_expected_issues(self):
+        cases = sorted(p for p in (FIXTURES / "files" / "invalid").iterdir() if p.is_dir())
+        self.assertGreater(len(cases), 50)
+        for case in cases:
+            with self.subTest(case=case.name):
+                expect = json.loads((case / "expect.json").read_text(encoding="utf-8"))
+                code, result = run([case / "input.json"])
+                self.assertEqual(code, 0 if expect["ok"] else 1, json.dumps(result, ensure_ascii=False, indent=1))
+                issues = [i for f in result["files"] for i in f["issues"]]
+                self.assertEqual(duplicates(result), [], "%s 的报告里有重复的问题" % case.name)
+                for spec in expect["errors"]:
+                    self.assertTrue(any(matches(i, spec) for i in issues), "%s 里没有报告 %s；实际报告：%s" % (case.name, spec, json.dumps(issues, ensure_ascii=False)))
+                for spec in expect["warnings"]:
+                    self.assertTrue(any(matches(i, spec) for i in issues), "%s 里没有警告 %s；实际报告：%s" % (case.name, spec, json.dumps(issues, ensure_ascii=False)))
+                if expect["ok"]:
+                    self.assertEqual(result["error_count"], 0, json.dumps(result, ensure_ascii=False, indent=1))
+                else:
+                    self.assertEqual(result["error_count"] > 0, True)
+
+
+class TestRepoFixtures(unittest.TestCase):
+    def test_repo_cases(self):
+        cases = sorted(p for p in (FIXTURES / "repo").iterdir() if p.is_dir())
+        self.assertGreater(len(cases), 25)
+        for case in cases:
+            with self.subTest(case=case.name):
+                expect = json.loads((case / "expect.json").read_text(encoding="utf-8"))
+                code, result = run([case / "repo"])
+                self.assertEqual(code, 0 if expect["ok"] else 1, json.dumps(result, ensure_ascii=False, indent=1))
+                issues = [i for f in result["files"] for i in f["issues"]]
+                self.assertEqual(duplicates(result), [], "%s 的报告里有重复的问题" % case.name)
+                for spec in expect["errors"]:
+                    self.assertTrue(any(matches(i, spec) for i in issues_by_file(result, spec["file"])), "%s 里没有报告 %s" % (case.name, spec))
+                for spec in expect["warnings"]:
+                    self.assertTrue(any(matches(i, spec) for i in issues_by_file(result, spec["file"])), "%s 里没有警告 %s" % (case.name, spec))
+                if expect["ok"]:
+                    self.assertEqual(result["error_count"], 0)
+                    if not expect["warnings"]:
+                        self.assertEqual(result["warning_count"], 0, json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_ok_repo_uses_runtimes_file(self):
+        code, result = run([FIXTURES / "repo" / "ok" / "repo"])
+        self.assertTrue(result["runtimes_file"].endswith("builders/runtimes.json"), result["runtimes_file"])
+
+
+def _record_id(kind, identity):
+    """与 docs/流程规则.md 的拼接规则相同：记录种类和 identity 的四项，按顺序用换行符拼接后取 sha256。"""
+    values = [kind] + [str(identity.get(k, "")) for k in ("ecosystem", "name", "version", "runtime")]
+    return hashlib.sha256("\n".join(values).encode("utf-8")).hexdigest()
+
+
+class TestRecordId(unittest.TestCase):
+    """记录编号由记录种类和 identity 的四项共五项算出，写法见 docs/流程规则.md。"""
+
+    DOCUMENTED = {"ecosystem": "python", "name": "moonkite-fib", "version": "1.2.0", "runtime": "python-3.12"}
+
+    def test_five_items_in_order(self):
+        text = "build-record\npython\nmoonkite-fib\n1.2.0\npython-3.12"
+        self.assertEqual(V.expected_record_id("build-record", self.DOCUMENTED), hashlib.sha256(text.encode("utf-8")).hexdigest())
+        self.assertEqual(V.expected_record_id("build-record", self.DOCUMENTED), _record_id("build-record", self.DOCUMENTED))
+
+    def test_kind_tells_build_and_verify_records_apart(self):
+        # 同一个包版本在同一个运行时上两种记录先后存在时（例如先是验证兼容，后来改成需要适配），编号不同
+        build = _record_id("build-record", self.DOCUMENTED)
+        verify = _record_id("verify-record", self.DOCUMENTED)
+        self.assertNotEqual(build, verify)
+        valid = FIXTURES / "files" / "valid"
+        first = json.loads((valid / "build-record.json").read_text(encoding="utf-8"))
+        self.assertEqual(first["record_id"], _record_id("build-record", first["identity"]))
+        # 把验证记录换成与构建记录相同的 identity：通过校验，编号仍然与构建记录的不同
+        same = json.loads((valid / "verify-record.json").read_text(encoding="utf-8"))
+        same["identity"] = dict(first["identity"])
+        same["record_id"] = _record_id("verify-record", same["identity"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "verify-record.json"
+            path.write_text(json.dumps(same, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            code, result = run([path])
+            self.assertEqual((code, result["error_count"]), (0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+        self.assertNotEqual(same["record_id"], first["record_id"])
+
+    def test_documented_example(self):
+        # 文档里的示例文本和哈希与规则一致
+        text = (ROOT / "docs" / "流程规则.md").read_text(encoding="utf-8")
+        self.assertIn("```\nbuild-record\npython\nmoonkite-fib\n1.2.0\npython-3.12\n```", text)
+        hashes = re.findall(r"它的 sha256 是 `([0-9a-f]{64})`", text)
+        self.assertEqual(hashes, [_record_id("build-record", self.DOCUMENTED)])
+
+    def test_every_item_of_record_id_rejects_newlines(self):
+        # docs/流程规则.md：五项的取值都不能含有换行符。中间、末尾、回车的换行符都拦住。
+        # identity 四项的约束都写成 not 加 pattern，不依赖 $ 的含义：换用别的校验器（例如 Python 的 jsonschema，
+        # 它的 $ 还能匹配在末尾换行符之前）时，末尾的换行符也拦得住。kind 是固定的两个值之一。
+        valid = FIXTURES / "files" / "valid"
+        not_newline = "不允许的取值：含有换行符"
+        cases = [
+            ("ecosystem", "py\nthon", "schema/not", not_newline),
+            ("ecosystem", "python\n", "schema/not", not_newline),
+            ("name", "moonkite\nfib", "schema/not", not_newline),
+            ("name", "moonkite-fib\n", "schema/not", not_newline),
+            ("version", "1.2\r\n0", "schema/not", not_newline),
+            ("version", "1.2.0\n", "schema/not", not_newline),
+            ("runtime", "python-3\n.12", "schema/not", not_newline),
+            ("runtime", "python-3.12\n", "schema/not", not_newline),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind, filename in (("build-record", "build-record.json"), ("verify-record", "verify-record.json")):
+                original = json.loads((valid / filename).read_text(encoding="utf-8"))
+                for field, value, code, message in cases:
+                    with self.subTest(kind=kind, field=field, value=value):
+                        doc = json.loads(json.dumps(original))
+                        doc["identity"][field] = value
+                        path = Path(tmp) / filename
+                        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                        exit_code, result = run([path])
+                        self.assertEqual(exit_code, 1)
+                        errors = {(i["code"], i["path"]): i["message"] for i in all_errors(result)}
+                        self.assertIn((code, "/identity/" + field), errors, json.dumps(result, ensure_ascii=False))
+                        if message:
+                            self.assertEqual(errors[(code, "/identity/" + field)], message)
+                with self.subTest(kind=kind, field="kind"):
+                    doc = json.loads(json.dumps(original))
+                    doc["kind"] += "\n"
+                    path = Path(tmp) / filename
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    exit_code, result = run([path])
+                    self.assertEqual(exit_code, 1)
+                    self.assertIn("kind/unknown", {i["code"] for i in all_errors(result)})
+
+
+class TestPatternDollar(unittest.TestCase):
+    """pattern 里行尾的 $ 按 ECMA-262 的语义执行：不带多行标志时，只匹配字符串的真正末尾。
+
+    Python 的 re 里 $ 还能匹配在末尾换行符之前，"abc\n" 能通过 ^abc$ 这样的 pattern。校验工具在执行前把这样的 $ 改写成
+    只匹配字符串末尾的写法（tools/validate 的 _ecma_regex），pattern 和 format 检查里的正则都是这样处理的。
+    改写只针对 $；pattern 其余部分按 Python 的 re 规则理解，例如字符类的划分。"""
+
+    @staticmethod
+    def _rejected(schema, value):
+        """按一个只含 pattern（或 format）的小 Schema 检查一个字符串，返回是否不通过。"""
+        return bool(V.SchemaRegistry()._v(value, schema, SCHEMA_DIR, "", 0).errors)
+
+    def test_dollar_matches_only_the_end_of_the_string(self):
+        schema = {"pattern": "^a$"}
+        self.assertFalse(self._rejected(schema, "a"))
+        for value in ("a\n", "a\r\n", "\na", "ba", "ab"):
+            with self.subTest(value=value):
+                self.assertTrue(self._rejected(schema, value), repr(value))
+        # pattern 仍然是不锚定的查找，部分匹配即可；这一点没有变
+        self.assertFalse(self._rejected({"pattern": "a$"}, "ba"))
+        self.assertTrue(self._rejected({"pattern": "a$"}, "ba\n"))
+
+    def test_trailing_newline_in_real_fields(self):
+        record = json.loads((FIXTURES / "files" / "valid" / "build-record.json").read_text(encoding="utf-8"))
+        commit = record["provenance"]["commit"]
+        self.assertRegex(commit, r"^[0-9a-f]{40}$")  # 一份真实格式的提交号：40 位十六进制
+        self.assertEqual(record["identity"]["runtime"], "python-3.12")
+        # identity.runtime 另有“不含换行符”的约束（not），所以这里用 runtime 对象的 key：它只靠 pattern 里行尾的 $
+        cases = {
+            "provenance.commit": ("/provenance/commit", lambda d: d["provenance"].update(commit=commit + "\n")),
+            "runtime.key": ("/runtime/key", lambda d: d["runtime"].update(key="python-3.12\n")),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build-record.json"
+            for name, (pointer, mutate) in cases.items():
+                with self.subTest(field=name):
+                    doc = json.loads(json.dumps(record))
+                    mutate(doc)
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path])
+                    self.assertEqual(code, 1)
+                    self.assertEqual([(i["code"], i["path"]) for i in all_errors(result)], [("schema/pattern", pointer)], json.dumps(result, ensure_ascii=False))
+
+    def test_format_checks(self):
+        # format 检查里的正则同样处理
+        samples = {
+            "sha256": "0" * 64,
+            "uri": "https://example.invalid/x",
+            "email": "moonkite-maintainers@example.invalid",
+            "uuid": "01234567-89ab-cdef-0123-456789abcdef",
+            "time": "12:00:00Z",
+        }
+        for fmt, value in samples.items():
+            with self.subTest(format=fmt):
+                self.assertTrue(V.FORMATS[fmt][0](value))
+                self.assertFalse(V.FORMATS[fmt][0](value + "\n"))
+
+    def test_only_unescaped_dollars_outside_classes_are_rewritten(self):
+        # 转义的 \$ 和字符类里的 $ 都是字面量，不动；自带多行标志的 pattern 也不动，$ 的含义由标志决定
+        rewrite = V._ecma_regex
+        self.assertEqual(rewrite(r"^a$"), r"^a\Z")
+        self.assertEqual(rewrite(r"^\$$"), r"^\$\Z")
+        self.assertEqual(rewrite(r"^[a$]$"), r"^[a$]\Z")
+        # 字符类里还没有成员时，Python 的 re 把 ] 当字面量，$ 仍在字符类里，不动。这是 Python 的规则：
+        # ECMA-262 里 [] 是空字符类，同一条 pattern 的含义不同，改写不处理这类差别
+        self.assertEqual(rewrite(r"^[]$]$"), r"^[]$]\Z")
+        self.assertEqual(rewrite(r"^[^]$]$"), r"^[^]$]\Z")  # 同上，前面有取反的 ^
+        self.assertEqual(rewrite(r"^\\$"), r"^\\\Z")  # 转义的反斜杠之后，$ 仍然是行尾
+        self.assertEqual(rewrite(r"(?m)^a$"), r"(?m)^a$")
+        self.assertEqual(rewrite(r"(?im:^a$)"), r"(?im:^a$)")
+        cases = [
+            (r"^\$$", "$", "$\n"),
+            (r"^[a$]$", "$", "b"),
+            # 这两条的结论按 Python 的规则：[]$] 是含有 ] 和 $ 的字符类
+            (r"^[]$]$", "]", "$\n"),
+            (r"^[^]$]$", "a", "]"),
+            (r"^\\$", "\\", "\\\n"),
+            (r"(?m)^a$", "x\na\ny", "x\nb\ny"),
+        ]
+        for pattern, accepted, rejected in cases:
+            with self.subTest(pattern=pattern):
+                self.assertFalse(self._rejected({"pattern": pattern}, accepted), repr(accepted))
+                self.assertTrue(self._rejected({"pattern": pattern}, rejected), repr(rejected))
+
+    def test_rewrite_changes_nothing_else(self):
+        # 对仓库里所有的 pattern：不以换行符结尾的字符串，改写前后结论相同；以换行符结尾的字符串，只可能从“匹配”变成“不匹配”
+        strings = {"", "a", "\n", "a\n", "abc\n\n", "$", "]\n", "python-3.12", "python-3.12\n", "\r\n"}
+        for path in list((FIXTURES / "files" / "valid").glob("*.json")) + list(EXAMPLE.rglob("*.json")):
+            strings.update(strings_in(json.loads(path.read_text(encoding="utf-8"))))
+        strings |= {s + "\n" for s in strings if s}
+        checked = 0
+        for pattern in schema_patterns():
+            for value in strings:
+                before = bool(re.search(pattern, value))
+                after = bool(V._ecma_search(pattern, value))
+                checked += 1
+                if value.endswith("\n"):
+                    self.assertFalse(after and not before, (pattern, value))
+                else:
+                    self.assertEqual(after, before, (pattern, value))
+        self.assertGreater(checked, 1000)
+
+
+class TestReport(unittest.TestCase):
+    """报告里的每个问题只出现一次。"""
+
+    @staticmethod
+    def _errors_of(doc):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / (doc["kind"] + ".json")
+            path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            code, result = run([path])
+        return code, [(i["code"], i["path"], i["message"]) for i in all_errors(result)]
+
+    def test_snapshot_problem_is_reported_once(self):
+        # 通用部分和 Python 扩展各引用一次快照的定义。快照里缺少通用字段、或通用字段的类型不对时，同一个问题只报一条
+        build = json.loads((FIXTURES / "files" / "valid" / "build-record.json").read_text(encoding="utf-8"))
+        missing = json.loads(json.dumps(build))
+        del missing["metadata_snapshot"]["license"]
+        wrong_type = json.loads(json.dumps(build))
+        wrong_type["metadata_snapshot"]["topics"] = "mathematics"
+        for label, doc in (("missing", missing), ("wrong type", wrong_type)):
+            with self.subTest(case=label):
+                code, errors = self._errors_of(doc)
+                self.assertEqual(code, 1)
+                self.assertEqual(len(errors), 1, errors)
+                # 留下的是不带条件说明的那条：这个要求对每个生态都成立，说“python 时”反而把范围说窄了
+                self.assertEqual(errors[0][0], "schema/required" if label == "missing" else "schema/type")
+                self.assertNotIn("条件", errors[0][2])
+
+    def test_requirement_of_the_ecosystem_extension_keeps_its_condition(self):
+        # 只在生态扩展里有的要求（backend 为 custom 时 script 必填）没有不带条件说明的对应项，照常报告并带着条件说明
+        port = json.loads((FIXTURES / "files" / "invalid" / "port-custom-without-script" / "input.json").read_text(encoding="utf-8"))
+        code, errors = self._errors_of(port)
+        self.assertEqual(code, 1)
+        self.assertEqual(errors, [("schema/required", "/ecosystem", "缺少必填字段 script（条件：backend 为 custom 时 script 必填）")])
+
+
+class TestSnapshotTaxonomyVersion(unittest.TestCase):
+    """构建记录的快照记下构建时的词表版本；与当前词表不同时，这份记录已经作废。"""
+
+    def test_stale_snapshot_is_an_error(self):
+        record = json.loads((FIXTURES / "files" / "valid" / "build-record.json").read_text(encoding="utf-8"))
+        current = V.load_taxonomy(ROOT / "taxonomy.json").version
+        self.assertEqual(record["metadata_snapshot"]["taxonomy_version"], current)
+        # 用一份版本号加了一的词表模拟“词表升级之后”
+        taxonomy = json.loads((ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+        taxonomy["taxonomy_version"] = current + 1
+        with tempfile.TemporaryDirectory() as tmp:
+            new_taxonomy = Path(tmp) / "taxonomy.json"
+            new_taxonomy.write_text(json.dumps(taxonomy, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            path = Path(tmp) / "build-record.json"
+            path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            # 旧记录的快照版本落后于词表：报错，并且不再拿当前词表检查快照里的分类
+            code, result = run([path, "--taxonomy", new_taxonomy])
+            self.assertEqual(code, 1)
+            errors = all_errors(result)
+            self.assertEqual([i["code"] for i in errors], ["taxonomy/snapshot-version"], json.dumps(result, ensure_ascii=False))
+            self.assertEqual(errors[0]["path"], "/metadata_snapshot/taxonomy_version")
+            # 版本相同时，照旧检查快照里的一级分类和二级主题
+            bad = json.loads(json.dumps(record))
+            bad["metadata_snapshot"]["category"] = "no-such-category"
+            path.write_text(json.dumps(bad, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            code, result = run([path])
+            self.assertEqual([i["code"] for i in all_errors(result)], ["taxonomy/category"])
+
+
+class TestRuntimeRegistry(unittest.TestCase):
+    """运行时登记条目的 name、version 参与 when 表达式的求值（runtime_name、runtime_version），不能含有换行符。"""
+
+    def test_name_and_version_reject_newlines(self):
+        registry = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))
+        entry = registry["runtimes"]["python-3.12"]
+        self.assertEqual((entry["name"], entry["version"]), ("python", "3.12.15"))
+        cases = [
+            ("name", "py\nthon"),
+            ("name", "python\n"),
+            ("name", "python\r\n"),
+            ("name", "py\rthon"),
+            ("version", "3.12\n15"),
+            ("version", "3.12.15\n"),
+            ("version", "3.12.15\r\n"),
+            ("version", "3.12\r15"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "runtimes.json"
+            for field, value in cases:
+                with self.subTest(field=field, value=value):
+                    doc = json.loads(json.dumps(registry))
+                    doc["runtimes"]["python-3.12"][field] = value
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path])
+                    errors = all_errors(result)
+                    self.assertEqual(code, 1)
+                    self.assertEqual([(i["code"], i["path"]) for i in errors], [("schema/not", "/runtimes/python-3.12/" + field)], json.dumps(result, ensure_ascii=False))
+                    self.assertIn("换行符", errors[0]["message"])
+
+
+class TestAddingEcosystem(unittest.TestCase):
+    """照 schema/ecosystems/README.md 的步骤新增一个生态（这里用虚构的 demo）之后，这个生态的文件能通过校验；
+    没有登记的生态名会被拒绝。步骤都写在 register() 里，文档里的步骤改了，这里要跟着改。"""
+
+    ECO = "demo"
+    DEMO_SCHEMA = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "demo 生态扩展（测试用）",
+        "description": "测试用的最小生态 Schema。",
+        "$defs": {
+            "name": {"type": "string", "const": "demo", "description": "生态名。"},
+            "port": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name"],
+                "description": "port.json 的 ecosystem 对象。",
+                "properties": {
+                    "name": {"$ref": "#/$defs/name"},
+                    "demo_flag": {"type": "string", "description": "demo 特有的字段。"},
+                },
+            },
+            "compat": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name"],
+                "description": "compat.json 的 ecosystem 对象。",
+                "properties": {"name": {"$ref": "#/$defs/name"}},
+            },
+            "port_file": {"description": "对 port.json 通用字段的额外约束。", "properties": {}},
+            "compat_file": {"description": "对 compat.json 通用字段的额外约束。", "properties": {}},
+            "build_record_file": {
+                "description": "对构建记录的额外约束。",
+                "properties": {
+                    "metadata_snapshot": {
+                        "allOf": [
+                            {"$ref": "../common/basics.schema.json#/$defs/metadata-snapshot"},
+                            {"properties": {"demo": {"type": "object", "description": "demo 生态在 metadata_snapshot 里的扩展字段。"}}},
+                        ],
+                        "unevaluatedProperties": False,
+                    }
+                },
+            },
+            "verify_record_file": {"description": "对验证记录的额外约束。", "properties": {}},
+            "runtime_entry": {
+                "description": "demo 生态的运行时登记条目。",
+                "allOf": [
+                    {"$ref": "../common/basics.schema.json#/$defs/runtime-entry"},
+                    {"type": "object", "properties": {"target_triple": {"type": "string", "description": "demo 特有的字段。"}}},
+                ],
+                "unevaluatedProperties": False,
+            },
+        },
+    }
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.spec = self.root / "spec"
+        shutil.copytree(SCHEMA_DIR, self.spec / "schema")
+        shutil.copy2(ROOT / "taxonomy.json", self.spec / "taxonomy.json")
+
+    def _write_json(self, path, doc):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def _load_schema(self, filename):
+        return json.loads((self.spec / "schema" / filename).read_text(encoding="utf-8"))
+
+    def _branch(self, name_path, def_name):
+        """“生态名是 demo 时引用 demo 的定义”这一段 if/then。name_path 是生态名在文件里的位置，例如 ("identity", "ecosystem")。"""
+        condition = {"const": self.ECO}
+        for key in reversed(name_path[1:]):
+            condition = {"required": [key], "properties": {key: condition}}
+        return {
+            "description": "生态扩展部分的额外约束（%s）。" % self.ECO,
+            "if": {"x-condition": "生态名为 %s 时" % self.ECO, "required": [name_path[0]], "properties": {name_path[0]: condition}},
+            "then": {"$ref": "ecosystems/%s.schema.json#/$defs/%s" % (self.ECO, def_name)},
+        }
+
+    def register(self, list_in_unregistered=True):
+        """schema/ecosystems/README.md 的第 1、2 步。list_in_unregistered 对应“把新的生态名加进未登记生态那一段的 enum”。"""
+        # 第 1 步：新建生态 Schema
+        eco_file = "ecosystems/%s.schema.json" % self.ECO
+        self._write_json(self.spec / "schema" / eco_file, self.DEMO_SCHEMA)
+        # 第 2 步：port.json、compat.json 的 ecosystem 属性改成 oneOf，并在 allOf 里各加一段
+        for filename, kind_def, file_def in (("port.schema.json", "port", "port_file"), ("compat.schema.json", "compat", "compat_file")):
+            doc = self._load_schema(filename)
+            ecosystem = doc["$defs"]["common"]["properties"]["ecosystem"]
+            del ecosystem["$ref"]
+            ecosystem["oneOf"] = [{"$ref": "ecosystems/python.schema.json#/$defs/" + kind_def}, {"$ref": eco_file + "#/$defs/" + kind_def}]
+            doc["allOf"].append(self._branch(("ecosystem", "name"), file_def))
+            self._write_json(self.spec / "schema" / filename, doc)
+        # 第 2 步（续）：构建记录、验证记录、运行时登记文件的 allOf 里各加一段
+        for filename, def_name in (("build-record.schema.json", "build_record_file"), ("verify-record.schema.json", "verify_record_file")):
+            doc = self._load_schema(filename)
+            doc["allOf"].append(self._branch(("identity", "ecosystem"), def_name))
+            self._write_json(self.spec / "schema" / filename, doc)
+        doc = self._load_schema("runtimes.schema.json")
+        doc["allOf"].append(
+            {
+                "description": "生态扩展部分的额外约束（%s）。" % self.ECO,
+                "if": {"x-condition": "ecosystem 为 %s 时" % self.ECO, "properties": {"ecosystem": {"const": self.ECO}}, "required": ["ecosystem"]},
+                "then": {"properties": {"runtimes": {"additionalProperties": {"$ref": eco_file + "#/$defs/runtime_entry"}}}},
+            }
+        )
+        self._write_json(self.spec / "schema" / "runtimes.schema.json", doc)
+        if list_in_unregistered:
+            # 第 2 步（续）：运行时登记文件和构建记录里“生态名不在已登记的生态里”的那一段，enum 里加上新的生态名
+            for filename in ("runtimes.schema.json", "build-record.schema.json"):
+                doc = self._load_schema(filename)
+                branch = [s for s in doc["allOf"] if "不在已登记的生态里" in str(s.get("if", {}).get("x-condition", ""))]
+                self.assertEqual(len(branch), 1, filename)
+                self._find_not(branch[0]["if"])["enum"].append(self.ECO)
+                self._write_json(self.spec / "schema" / filename, doc)
+
+    @staticmethod
+    def _find_not(schema):
+        if isinstance(schema, dict):
+            if "not" in schema:
+                return schema["not"]
+            for value in schema.values():
+                found = TestAddingEcosystem._find_not(value)
+                if found is not None:
+                    return found
+        return None
+
+    def demo_files(self):
+        """demo 生态的一组文件：port.json、compat.json、构建记录、验证记录、运行时登记文件。"""
+        def h(text):
+            return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+        out = self.root / "files"
+        runtime_info = {
+            "key": "demo-1.0",
+            "name": "demo",
+            "version": "1.0",
+            "abi_tag": None,
+            "abi_generation": 1,
+            "kernel": None,
+            "api_level": 26,
+            "arch": "aarch64",
+            "artifact_sha256": h("demo runtime"),
+        }
+        port = {
+            "schema_version": 1,
+            "kind": "port",
+            "name": "demo-pkg",
+            "version": "1.0.0",
+            "source": {"type": "sdist", "url": "https://example.invalid/files/demo_pkg-1.0.0.tar.gz", "sha256": h("demo sdist")},
+            "patches": [],
+            "requirements": {"build": [], "host": [], "run": []},
+            "test": {
+                "commands": ["demo test"],
+                "known_failures": [{"test": "slow-case", "reason": "演示适用条件", "upstream_issue": None, "when": 'runtime_name == "demo"'}],
+            },
+            "ecosystem": {"name": self.ECO, "demo_flag": "on"},
+        }
+        compat = {
+            "schema_version": 1,
+            "kind": "compat",
+            "name": "demo-pkg",
+            "version": "1.0.0",
+            "provides": ["demo_pkg"],
+            "source": {"artifacts": [{"filename": "demo_pkg-1.0.0.tar.gz", "sha256": h("demo artifact")}]},
+            "test": {"commands": ["demo test"]},
+            "ecosystem": {"name": self.ECO},
+        }
+        valid = FIXTURES / "files" / "valid"
+        build = json.loads((valid / "build-record.json").read_text(encoding="utf-8"))
+        build["identity"] = {"ecosystem": self.ECO, "name": "demo-pkg", "version": "1.0.0", "runtime": "demo-1.0"}
+        build["runtime"] = dict(runtime_info)
+        build["artifact"] = {"url": "https://example.invalid/demo/demo_pkg-1.0.0.tar.gz", "sha256": h("demo artifact")}
+        build["audit"] = {"ok": True}
+        build["metadata_snapshot"].pop("ecosystem")
+        build["metadata_snapshot"]["demo"] = {"note": "demo 生态的快照字段"}
+        build["record_id"] = _record_id("build-record", build["identity"])
+        verify = json.loads((valid / "verify-record.json").read_text(encoding="utf-8"))
+        verify["identity"] = {"ecosystem": self.ECO, "name": "demo-pkg", "version": "1.0.0", "runtime": "demo-1.0"}
+        verify["runtime"] = dict(runtime_info)
+        verify["installed"][0]["filename"] = "demo_pkg-1.0.0.tar.gz"
+        verify["installed"][0]["sha256"] = h("demo artifact")
+        verify["record_id"] = _record_id("verify-record", verify["identity"])
+        runtimes = {
+            "schema_version": 1,
+            "kind": "runtimes",
+            "ecosystem": self.ECO,
+            "default": ["demo-1.0"],
+            "runtimes": {
+                "demo-1.0": {
+                    "name": "demo",
+                    "version": "1.0",
+                    "abi_generation": 1,
+                    "api_level": 26,
+                    "arch": "aarch64",
+                    "artifact": {"url": "https://example.invalid/runtimes/demo-1.0.tar.zst", "sha256": h("demo runtime")},
+                    "target_triple": "aarch64-unknown-linux-ohos",
+                }
+            },
+        }
+        paths = {}
+        for kind, doc in (("port", port), ("compat", compat), ("build-record", build), ("verify-record", verify), ("runtimes", runtimes)):
+            paths[kind] = out / ("%s.demo.json" % kind)
+            self._write_json(paths[kind], doc)
+        return paths
+
+    def _issues(self, ctx, path, runtimes=None):
+        """在进程内校验一个文件，返回它自己的问题列表（不包含登记文件的问题）。"""
+        report = V.Report()
+        V.validate_target(path, ctx, report, runtimes)
+        return [i for fr in report.files if fr.path.endswith(path.name) for i in fr.issues]
+
+    def test_unregistered_ecosystem_is_rejected(self):
+        ctx = V.Context(spec_root=self.spec)
+        self.assertEqual(ctx.ecosystems(), {"python"})
+        paths = self.demo_files()
+        for kind in ("port", "compat", "build-record", "verify-record", "runtimes"):
+            with self.subTest(file=kind):
+                issues = self._issues(ctx, paths[kind])
+                self.assertTrue(any(i.severity == "error" for i in issues), [i.message for i in issues])
+                if kind in ("build-record", "verify-record", "runtimes"):
+                    pointer = "/ecosystem" if kind == "runtimes" else "/identity/ecosystem"
+                    self.assertIn(("ecosystem/unknown", pointer), {(i.code, i.path) for i in issues}, [i.message for i in issues])
+
+    def test_new_ecosystem_must_be_listed_in_the_unregistered_branch(self):
+        # 只做第 1、2 步里“加一段 if/then”，忘了把新生态名加进“未登记的生态”那一段：新生态的扩展字段会被拒绝
+        self.register(list_in_unregistered=False)
+        ctx = V.Context(spec_root=self.spec)
+        self.assertEqual(ctx.ecosystems(), {"demo", "python"})
+        paths = self.demo_files()
+        for kind, pointer in (("runtimes", "/runtimes/demo-1.0/target_triple"), ("build-record", "/metadata_snapshot/demo")):
+            with self.subTest(file=kind):
+                issues = self._issues(ctx, paths[kind])
+                self.assertIn(("schema/unevaluatedProperties", pointer), {(i.code, i.path) for i in issues}, [i.message for i in issues])
+
+    def test_files_of_a_registered_ecosystem_pass(self):
+        self.register()
+        ctx = V.Context(spec_root=self.spec)
+        paths = self.demo_files()
+        for kind in paths:
+            with self.subTest(file=kind):
+                runtimes = None if kind == "runtimes" else paths["runtimes"]
+                issues = self._issues(ctx, paths[kind], runtimes)
+                self.assertEqual([i.code for i in issues if i.severity == "error"], [], [i.message for i in issues])
+                self.assertNotIn("matrix/no-registry", [i.code for i in issues])
+                self.assertNotIn("when/never-true", [i.code for i in issues])  # when 里用了登记文件里 demo 运行时的名字
+        # 已有的 Python 文件不受影响
+        for name in ("port.json", "compat.json", "build-record.json", "verify-record.json", "runtimes.json"):
+            with self.subTest(python=name):
+                issues = self._issues(ctx, FIXTURES / "files" / "valid" / name)
+                self.assertEqual([i.code for i in issues if i.severity == "error"], [], [i.message for i in issues])
+
+    def test_registry_of_another_ecosystem_is_reported_accurately(self):
+        self.register()
+        ctx = V.Context(spec_root=self.spec)
+        port = self.demo_files()["port"]
+        python_registry = FIXTURES / "repo" / "ok" / "repo" / "builders" / "runtimes.json"
+        codes = {i.code for i in self._issues(ctx, port, python_registry)}
+        self.assertIn("matrix/ecosystem-mismatch", codes)
+        self.assertNotIn("matrix/no-registry", codes)
+
+    def test_hardcoded_paths_in_scripts_are_reported_for_every_ecosystem(self):
+        # build/、tests/ 下脚本里写死的本机路径对所有生态都检查，port.json 和 compat.json 一样（docs/目录规范.md 的 script/hardcoded-path）
+        self.register()
+        ctx = V.Context(spec_root=self.spec)
+        paths = self.demo_files()
+        version_dir = self.root / "hardcoded" / "demo-pkg" / "1.0.0"
+        script = version_dir / "build" / "run.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text('#!/bin/sh\nSDK=/storage/Users/someone/work/sdk\necho "$SDK"\n', encoding="utf-8")
+        for kind in ("port", "compat"):
+            with self.subTest(file=kind):
+                path = version_dir / (kind + ".json")
+                path.write_text(paths[kind].read_text(encoding="utf-8"), encoding="utf-8")
+                issues = self._issues(ctx, path)
+                self.assertEqual([(i.code, i.location) for i in issues if i.code == "script/hardcoded-path"], [("script/hardcoded-path", "build/run.sh:2")], [i.message for i in issues])
+                self.assertEqual([i.code for i in issues if i.severity == "error"], ["script/hardcoded-path"], [i.message for i in issues])
+
+    def test_field_docs_follow_registered_ecosystems(self):
+        self.register()
+        gen = _load_module("ohos_ports_spec_gen_field_docs_demo", ROOT / "tools" / "gen-field-docs")
+        gen.SCHEMA_DIR = self.spec / "schema"
+        gen.SPEC_ROOT = self.spec
+        gen.REG = V.SchemaRegistry(gen.SCHEMA_DIR)
+        text = gen.render()
+        self.assertEqual(gen.ecosystems(), ["demo", "python"])
+        self.assertIn("已登记的生态：demo、python", text)
+        self.assertIn("## `demo` 生态的额外约束：port.json\n", text)
+        self.assertIn("## `python` 生态的额外约束：port.json\n", text)
+        self.assertIn("（demo：`target_triple`；python：`linkage`、`bundled_libs`）", text)
+
+    def test_identity_values_of_any_ecosystem_reject_newlines(self):
+        # identity 四项“不含换行符”的约束都写在通用部分：没有 Python 那种写法限制的生态也一样受约束
+        self.register()
+        ctx = V.Context(spec_root=self.spec)
+        pristine = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in self.demo_files().values()}
+        for kind in ("build-record", "verify-record"):
+            for field, value in (("ecosystem", "de\nmo"), ("name", "demo\npkg"), ("version", "1.0\n0"), ("runtime", "demo-1\n.0")):
+                with self.subTest(file=kind, field=field):
+                    doc = json.loads(json.dumps(pristine["%s.demo.json" % kind]))
+                    doc["identity"][field] = value
+                    path = self.root / "newline" / ("%s-%s.json" % (kind, field))
+                    self._write_json(path, doc)
+                    # 只看 schema/not：ecosystem、runtime 的写法另有 pattern，换行符同时也不符合它
+                    issues = [i for i in self._issues(ctx, path) if i.severity == "error" and i.code == "schema/not"]
+                    self.assertEqual([(i.code, i.path, i.message) for i in issues], [("schema/not", "/identity/" + field, "不允许的取值：含有换行符")])
+
+
+class TestExampleAndTemplates(unittest.TestCase):
+    def test_example_package(self):
+        code, result = run([EXAMPLE])
+        self.assertEqual(code, 0, json.dumps(result, ensure_ascii=False, indent=1))
+        self.assertEqual(result["error_count"], 0)
+        self.assertEqual({w["code"] for w in all_warnings(result)}, {"matrix/no-registry"})
+
+    def test_example_package_with_registry_is_clean(self):
+        code, result = run([EXAMPLE, "--runtimes", FIXTURES / "repo" / "ok" / "repo" / "builders" / "runtimes.json"])
+        self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_raw_templates_have_placeholders(self):
+        for name in ("package.json", "port.json", "compat.json"):
+            with self.subTest(name=name):
+                _, result = run([ROOT / "templates" / name])
+                self.assertIn("template/placeholder", {i["code"] for i in all_errors(result)})
+
+    def test_templates_pass_after_substitution(self):
+        values = {
+            "__NAME__": "samplepkg",
+            "__CATEGORY__": "other",
+            "__NOTES__": "示例：说明为什么人工分类。",
+            "__REGISTRY_URL__": "https://example.invalid/pypi/samplepkg/",
+            "__SOURCE_REPO__": "https://example.invalid/git/samplepkg.git",
+            "__SUMMARY__": "示例包。",
+            "__LICENSE__": "MIT",
+            "__TIMESTAMP__": "2026-12-26T00:00:00Z",
+            "__VERSION__": "1.0.0",
+            "__SDIST_URL__": "https://example.invalid/files/samplepkg-1.0.0.tar.gz",
+            "__SHA256__": hashlib.sha256(b"sample").hexdigest(),
+            "__MODULE__": "samplepkg",
+            "__WHEEL_FILENAME__": "samplepkg-1.0.0-py3-none-any.whl",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("package.json", "port.json", "compat.json"):
+                with self.subTest(name=name):
+                    text = (ROOT / "templates" / name).read_text(encoding="utf-8")
+                    for key, value in values.items():
+                        text = text.replace(key, value)
+                    self.assertIsNone(re.search(V.PLACEHOLDER_RE, text))
+                    target = Path(tmp) / name
+                    target.write_text(text, encoding="utf-8")
+                    code, result = run([target])
+                    self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+
+
+class TestCommandLine(unittest.TestCase):
+    def test_exit_codes_and_json_output(self):
+        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "validate"), "--json", str(EXAMPLE / "package.json")], capture_output=True, text=True, cwd=str(ROOT))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        body = json.loads(proc.stdout)
+        self.assertEqual(sorted(body), sorted(["error_count", "files", "items_checked", "ok", "runtimes_file", "tool_version", "warning_count"]))
+        self.assertTrue(body["ok"])
+        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "validate"), str(ROOT / "templates" / "port.json")], capture_output=True, text=True, cwd=str(ROOT))
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("错误", proc.stdout)
+
+    def test_strict_treats_warnings_as_failures(self):
+        code, result = run([EXAMPLE])
+        self.assertEqual((code, result["ok"]), (0, True))  # 有警告但没有错误：退出码 0，ok 是 true
+        code, result = run([EXAMPLE, "--strict"])
+        self.assertEqual((code, result["ok"]), (1, False))  # --json 的 ok 与退出码同口径
+        code, result = run([FIXTURES / "repo" / "ok" / "repo"])
+        self.assertEqual((code, result["ok"]), (0, True))
+
+    def test_lenient_ignores_unknown_fields(self):
+        doc = json.loads((FIXTURES / "files" / "valid" / "port.json").read_text(encoding="utf-8"))
+        doc["revision_note"] = "x"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "port.json"
+            path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            _, strict = run([path])
+            self.assertIn("schema/additionalProperties", {i["code"] for i in all_errors(strict)})
+            code, lenient = run([path, "--lenient"])
+            self.assertEqual((code, lenient["error_count"]), (0, 0), json.dumps(lenient, ensure_ascii=False, indent=1))
+
+    def test_lenient_only_covers_added_fields(self):
+        # --lenient 只让旧标签的校验工具忽略它不认识的新增字段；字段改名或删除使 schema_version 加 1 之后，要用新标签的
+        # 校验工具。README“版本”一节按这个行为承诺，这里把它固定下来
+        added = json.loads((FIXTURES / "files" / "valid" / "port.json").read_text(encoding="utf-8"))
+        added["revision_note"] = "x"
+        renamed = json.loads(json.dumps(added))
+        renamed["depends_on"] = renamed.pop("requirements")
+        cases = [
+            ("只新增字段", added, 0, []),
+            ("新增字段，schema_version 是 2", dict(added, schema_version=2), 1, [("schema/const", "/schema_version")]),
+            ("必填字段改名，schema_version 是 2", dict(renamed, schema_version=2), 1, [("schema/const", "/schema_version"), ("schema/required", "")]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "port.json"
+            for label, doc, exit_code, errors in cases:
+                with self.subTest(case=label):
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path, "--lenient"])
+                    self.assertEqual(code, exit_code, json.dumps(result, ensure_ascii=False, indent=1))
+                    self.assertEqual(sorted({(i["code"], i["path"]) for i in all_errors(result)}), sorted(errors), json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_forbid_path_option(self):
+        repo = FIXTURES / "repo" / "ok" / "repo"
+        code, _ = run([repo])
+        self.assertEqual(code, 0)
+        code, result = run([repo, "--forbid-path", "TEST_DIR"])
+        self.assertEqual(code, 1)
+        hits = [i for i in all_errors(result) if i["code"] == "script/hardcoded-path"]
+        self.assertEqual(len(hits), 1)
+        self.assertTrue(hits[0]["location"].startswith("tests/run_tests.sh:"))
+
+    def test_missing_kind_and_usage_errors(self):
+        doc = json.loads((FIXTURES / "files" / "valid" / "build-record.json").read_text(encoding="utf-8"))
+        del doc["kind"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "record.txt"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            code, result = run([path])
+            self.assertEqual(code, 1)
+            self.assertIn("kind/unknown", {i["code"] for i in all_errors(result)})
+            message = [i["message"] for i in all_errors(result) if i["code"] == "kind/unknown"][0]
+            self.assertNotIn("--kind", message)  # 工具没有这个选项，提示里不能让用户去用它
+        self.assertEqual(usage_code(["--repo", ".", "x"]), 2)
+        self.assertEqual(usage_code(["--strict", "--lenient", str(ROOT)]), 2)
+        code, _ = run([ROOT / "no-such-file.json"])
+        self.assertEqual(code, 1)
+
+    def test_kind_codes(self):
+        """“文件种类不对”只有两种代码：kind/mismatch（与文件名或用途不符）和 kind/unknown（缺失或不认识）。"""
+        port = json.loads((FIXTURES / "files" / "valid" / "port.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            # 名为 package.json 的文件，kind 却是 port
+            (Path(tmp) / "package.json").write_text(json.dumps(port), encoding="utf-8")
+            code, result = run([tmp])
+            self.assertEqual({i["code"] for i in all_errors(result)}, {"kind/mismatch"})
+            # 被指定为运行时登记文件的文件，kind 不是 runtimes
+            code, result = run([Path(tmp) / "package.json", "--runtimes", Path(tmp) / "package.json"])
+            self.assertIn("kind/mismatch", {i["code"] for i in all_errors(result)}, json.dumps(result, ensure_ascii=False))
+            self.assertTrue(any(i["message"].startswith("用作运行时登记文件的文件") for i in all_errors(result)), json.dumps(result, ensure_ascii=False))
+
+    def test_tool_error_exits_2(self):
+        """工具自身出错时退出码是 2，并说明这不是被校验文件的问题。"""
+        original = V.validate_target
+
+        def broken(*args, **kwargs):
+            raise PermissionError("Permission denied: 'packages/x/y/1.0'")
+
+        V.validate_target = broken
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                code = V.main(["--json", str(ROOT)])
+        finally:
+            V.validate_target = original
+        self.assertEqual(code, 2)
+        self.assertIn("校验工具自身出错", err.getvalue())
+        self.assertIn("PermissionError", err.getvalue())
+        self.assertIn("不是文件有问题", err.getvalue())
+
+    def test_output_survives_non_utf8_terminal(self):
+        """输出环境编码不了中文时，用替换字符代替，报告照常输出。"""
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="latin-1", errors="strict")
+        with contextlib.redirect_stdout(stream):
+            code = V.main([str(EXAMPLE)])
+            stream.flush()
+        text = raw.getvalue().decode("latin-1")
+        self.assertEqual(code, 0)
+        self.assertIn("package.json", text)
+        self.assertNotIn("\ufffd", text)  # 已经被替换成 latin-1 能表示的字符
+
+    def test_single_file_finds_runtimes_file_of_its_repo(self):
+        port = FIXTURES / "repo" / "ok" / "repo" / "packages" / "m" / "moonkite-fib" / "1.2.0" / "port.json"
+        code, result = run([port])
+        self.assertTrue(result["runtimes_file"].endswith("builders/runtimes.json"), result["runtimes_file"])
+        self.assertNotIn("matrix/no-registry", {i["code"] for i in all_warnings(result)})
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "port.json"  # 不在任何仓库里的单个文件：找不到登记文件
+            outside.write_text(port.read_text(encoding="utf-8"), encoding="utf-8")
+            code, result = run([outside])
+            self.assertEqual(result["runtimes_file"], "")
+            self.assertIn("matrix/no-registry", {i["code"] for i in all_warnings(result)})
+        registry = FIXTURES / "repo" / "ok" / "repo" / "builders" / "runtimes.json"
+        code, result = run([registry])  # 登记文件本身按单个文件校验时只报告一次
+        self.assertEqual((code, result["items_checked"]), (0, 1))
+
+    def test_matrix_note_required_whenever_a_default_runtime_is_missing(self):
+        runtimes = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))
+        # 在登记文件里、但不在默认矩阵里的运行时
+        runtimes["runtimes"]["python-3.11"] = dict(runtimes["runtimes"]["python-3.12"], version="3.11.9", abi_tag="cp311")
+        port = json.loads((FIXTURES / "files" / "valid" / "port.json").read_text(encoding="utf-8"))
+        compat = json.loads((FIXTURES / "files" / "valid" / "compat.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "runtimes.json"
+            registry.write_text(json.dumps(runtimes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            for kind, doc in (("port", port), ("compat", compat)):
+                with self.subTest(file=kind):
+                    # 矩阵带上了默认矩阵之外的运行时，同时缺少默认矩阵里的运行时：仍然要用 matrix_note 写明原因
+                    narrower = dict(doc, matrix={"runtimes": ["python-3.12", "python-3.11"]})
+                    path = Path(tmp) / ("%s.json" % kind)
+                    path.write_text(json.dumps(narrower, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    _, result = run([path, "--runtimes", registry])
+                    self.assertIn("matrix/note-required", {i["code"] for i in all_errors(result)})
+                    self.assertIn("matrix/outside-default", {i["code"] for i in all_warnings(result)})
+                    narrower["matrix_note"] = "只有 3.12 和 3.11 上需要。"
+                    path.write_text(json.dumps(narrower, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    _, result = run([path, "--runtimes", registry])
+                    self.assertEqual(result["error_count"], 0, json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_unknown_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, result = run([tmp])
+            self.assertEqual(code, 1)
+            self.assertIn("target/unknown", {i["code"] for i in all_errors(result)})
+
+    def test_version_matches_changelog(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [%s]" % V.__version__, changelog)
+
+    def test_changelog_counts_match(self):
+        # CHANGELOG 当前版本的条目里写的测试数和样例数与实际一致。版本发布之后新增的测试和样例记在 Unreleased 一节里，
+        # 已发布条目里的数字不再修改，所以 Unreleased 里有改动时不检查。判断不看 git 标签：持续集成是浅克隆，取不到标签。
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        if not unreleased_is_empty(changelog):
+            return
+        entry = changelog.split("## [%s]" % V.__version__, 1)[1].split("\n## [", 1)[0]
+        counts = re.search(
+            r"(\d+) 个测试；(\d+) 个合法的单个文件、(\d+) 个不合法的单个文件样例、(\d+) 个小仓库样例", entry
+        )
+        self.assertIsNotNone(counts, "CHANGELOG 的 %s 条目里没有写测试数和样例数" % V.__version__)
+        actual = (
+            unittest.TestLoader().loadTestsFromModule(sys.modules[__name__]).countTestCases(),
+            len(list((FIXTURES / "files" / "valid").glob("*.json"))),
+            sum(1 for p in (FIXTURES / "files" / "invalid").iterdir() if p.is_dir()),
+            sum(1 for p in (FIXTURES / "repo").iterdir() if p.is_dir()),
+        )
+        self.assertEqual(
+            tuple(int(c) for c in counts.groups()),
+            actual,
+            "CHANGELOG 的 %s 条目里写的数量与实际不一致。版本发布之后新增或删除了测试、样例时，"
+            "要在 Unreleased 一节记下改动" % V.__version__,
+        )
+
+
+class TestDocumentedCodes(unittest.TestCase):
+    """校验工具能报告的每一个问题代码，都在 README、目录规范或流程规则里有说明。"""
+
+    @staticmethod
+    def _codes_in_tool():
+        tree = ast.parse((ROOT / "tools" / "validate").read_text(encoding="utf-8"))
+        codes = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("error", "warning"):
+                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    codes.add(node.args[0].value)
+        return codes
+
+    def test_every_code_is_documented(self):
+        documented = set()
+        for name in ("README.md", "docs/目录规范.md", "docs/流程规则.md"):
+            documented |= set(re.findall(r"`([a-z]+/[a-z-]+)`", (ROOT / name).read_text(encoding="utf-8")))
+        missing = sorted(self._codes_in_tool() - documented)
+        self.assertEqual(missing, [], "这些问题代码没有出现在 README、docs/目录规范.md、docs/流程规则.md 里")
+        self.assertGreaterEqual(len(self._codes_in_tool()), 55)
+
+
+class TestGeneratedFieldDocs(unittest.TestCase):
+    """docs/字段说明.md 由 Schema 生成，必须与 Schema 保持一致。"""
+
+    def test_field_docs_are_up_to_date(self):
+        gen = _load_module("ohos_ports_spec_gen_field_docs", ROOT / "tools" / "gen-field-docs")
+        target = ROOT / "docs" / "字段说明.md"
+        self.assertTrue(target.is_file(), "缺少 docs/字段说明.md")
+        self.assertEqual(target.read_text(encoding="utf-8"), gen.render(), "docs/字段说明.md 已经过期，运行 python3 tools/gen-field-docs --output docs/字段说明.md 重新生成")
+        self.assertEqual(gen.main(["--check", str(target)]), 0)
+
+    def test_field_docs_cover_every_top_level_field(self):
+        gen = _load_module("ohos_ports_spec_gen_field_docs", ROOT / "tools" / "gen-field-docs")
+        for schema_file in V.KIND_SCHEMA.values():
+            doc = json.loads((SCHEMA_DIR / schema_file).read_text(encoding="utf-8"))
+            root = doc["$defs"].get("common", doc)
+            _, rows = gen.document_rows(schema_file)
+            documented = {row[0] for row in rows}
+            for name in root.get("properties", {}):
+                self.assertTrue(name in documented or any(p.startswith(name + ".") or p.startswith(name + "[]") for p in documented), "%s 的字段 %s 没有出现在字段说明里" % (schema_file, name))
+            self.assertTrue(all(row[3] for row in rows if not row[0].endswith("[]")), "有字段的说明是空的：%s" % [row[0] for row in rows if not row[3]])
+
+
+class TestRepoJsonConvention(unittest.TestCase):
+    """仓库里的 JSON 文件都遵守通用约定：UTF-8、两个空格缩进、文件末尾一个换行、没有重复键。"""
+
+    EXCLUDED_DIRS = {FIXTURES / "files" / "invalid", FIXTURES / "repo" / "duplicate-key", FIXTURES / "repo" / "syntax-error"}
+
+    def test_all_json_files_follow_convention(self):
+        checked = 0
+
+        def under(path, directory):
+            try:
+                path.relative_to(directory)
+                return True
+            except ValueError:
+                return False
+
+        for path in sorted(ROOT.rglob("*.json")):
+            if any(under(path, d) for d in self.EXCLUDED_DIRS) or ".git" in path.parts:
+                continue
+            checked += 1
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                raw = path.read_bytes()
+                self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), "有 BOM")
+                text = raw.decode("utf-8")
+                doc, issues = V.load_json_file(path)
+                self.assertIsNotNone(doc)
+                self.assertEqual([i.code for i in issues], [], text[:80])
+        self.assertGreater(checked, 200)
+
+
+@unittest.skipIf(jsonschema is None, "没有安装第三方的 jsonschema")
+class TestReferenceAgreement(unittest.TestCase):
+    """自带的 Schema 校验与 jsonschema（参照实现）对每个样例的通过与否一致。
+
+    已知的唯一一类分歧是字符串末尾的一个换行符：pattern 以 $ 结尾时，本工具按 ECMA-262 的语义不通过，jsonschema 通过
+    （它用 Python 的 re，$ 还能匹配在末尾换行符之前）。除了这一类，结论必须一致；属于这一类时，去掉末尾的换行符之后
+    两边都必须通过，也就是分歧只来自这个换行符。"""
+
+    def setUp(self):
+        contents = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in sorted(SCHEMA_DIR.rglob("*.json"))}
+        registry = Registry()
+        for path in sorted(SCHEMA_DIR.rglob("*.json")):
+            registry = registry.with_resource(path.relative_to(SCHEMA_DIR).as_posix(), Resource.from_contents(contents[path.name]))
+        self.validators = {name: jsonschema.Draft202012Validator(schema, registry=registry) for name, schema in contents.items()}
+        self.mine = V.SchemaRegistry(SCHEMA_DIR)
+
+    def conclusions(self, doc, schema_file):
+        """(本工具是否不通过, jsonschema 是否不通过)。本工具的 format 错误不计入：jsonschema 默认不检查 format。"""
+        my_errors = [e for e in self.mine.validate(doc, schema_file) if e[1] != "format"]
+        theirs = list(self.validators[schema_file].iter_errors(doc))
+        return bool(my_errors), bool(theirs)
+
+    def test_agree_with_jsonschema(self):
+        checked = 0
+        for path, doc in reference_documents():
+            checked += 1
+            schema_file = V.KIND_SCHEMA[doc["kind"]]
+            mine_failed, theirs_failed = self.conclusions(doc, schema_file)
+            if mine_failed == theirs_failed:
+                continue
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertTrue(mine_failed and not theirs_failed, "本工具通过而 jsonschema 不通过：%s" % path.name)
+                self.assertTrue(ends_with_newline(doc), "结论不同，但文件里没有以换行符结尾的字符串：%s" % path.name)
+                stripped = self.conclusions(without_trailing_newline(doc), schema_file)
+                self.assertEqual(stripped, (False, False), "去掉末尾的换行符之后结论仍然不同：%s" % path.name)
+        self.assertGreater(checked, 300)
+
+    def test_known_difference_about_trailing_newline(self):
+        # ^a$ 对 "a\n"：本工具不通过，jsonschema 通过，这就是上面允许的那一类分歧；对 "a" 两边都通过
+        schema = {"type": "string", "pattern": "^a$"}
+        theirs = jsonschema.Draft202012Validator(schema)
+        self.assertEqual(list(theirs.iter_errors("a\n")), [])
+        self.assertEqual(list(theirs.iter_errors("a")), [])
+        self.assertTrue(self.mine._v("a\n", schema, SCHEMA_DIR, "", 0).errors)
+        self.assertFalse(self.mine._v("a", schema, SCHEMA_DIR, "", 0).errors)
+
+    def test_identity_items_reject_trailing_newline_in_both_implementations(self):
+        # record_id 的五项里，identity 四项“不含换行符”的约束写成 not 加 pattern，不靠 $ 的含义：
+        # 末尾的换行符在 jsonschema（Python 的 re）下也拦得住，与本工具的结论相同
+        for filename in ("build-record.json", "verify-record.json"):
+            original = json.loads((FIXTURES / "files" / "valid" / filename).read_text(encoding="utf-8"))
+            schema_file = V.KIND_SCHEMA[original["kind"]]
+            with self.subTest(file=filename):
+                self.assertEqual(self.conclusions(original, schema_file), (False, False))
+            for field in ("ecosystem", "name", "version", "runtime"):
+                with self.subTest(file=filename, field=field):
+                    doc = json.loads(json.dumps(original))
+                    doc["identity"][field] += "\n"
+                    self.assertEqual(self.conclusions(doc, schema_file), (True, True))
+
+
+if __name__ == "__main__":
+    unittest.main()

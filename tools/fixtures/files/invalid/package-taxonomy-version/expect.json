@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "taxonomy/version",
+      "path": "/taxonomy_version"
+    }
+  ]
+}

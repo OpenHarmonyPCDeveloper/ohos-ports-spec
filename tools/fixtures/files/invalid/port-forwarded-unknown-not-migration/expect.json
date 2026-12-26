@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/unknown-forwarded",
+      "path": "/patches/0/forwarded"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,533 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""从 Schema 和分类词表生成字段说明文档（docs/字段说明.md）。
+
+字段含义以 Schema 里的 description 为唯一的依据，本工具只负责把它们排成表格。
+用法：
+    tools/gen-field-docs --output docs/字段说明.md    写入文档
+    tools/gen-field-docs                             输出到标准输出
+    tools/gen-field-docs --check docs/字段说明.md     检查文档是否最新（不一致时退出码为 1）
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+TOOL_DIR = Path(__file__).resolve().parent
+SPEC_ROOT = TOOL_DIR.parent
+SCHEMA_DIR = SPEC_ROOT / "schema"
+ECOSYSTEM_SUFFIX = ".schema.json"
+
+# 生态 Schema 里约定俗成的定义名：有同名定义时，字段说明里为它生成一节。
+OVERLAY_DEFS = (
+    ("port_file", "port.json"),
+    ("compat_file", "compat.json"),
+    ("build_record_identity", "构建记录的 identity"),
+    ("verify_record_identity", "验证记录的 identity"),
+)
+OBJECT_DEFS = (
+    ("build_record_artifact", "artifact"),
+    ("build_record_audit", "audit"),
+    ("metadata_snapshot_extension", "metadata_snapshot"),
+)
+
+TYPE_ZH = {
+    "object": "对象",
+    "array": "数组",
+    "string": "字符串",
+    "integer": "整数",
+    "number": "数值",
+    "boolean": "布尔值",
+    "null": "null",
+}
+FORMAT_ZH = {
+    "sha256": "字符串（sha256）",
+    "date-time": "字符串（UTC 时间）",
+    "date": "字符串（日期）",
+    "uri": "字符串（地址）",
+    "uri-reference": "字符串（地址）",
+    "uuid": "字符串（UUID）",
+    "email": "字符串（邮箱）",
+    "time": "字符串（时间）",
+}
+
+Row = Tuple[str, str, str, str]  # (字段, 类型, 必填, 说明)
+
+
+def _load_validator():
+    """读取 Schema、解析 $ref 的逻辑与校验工具共用，这里把校验工具当作模块加载。"""
+    name = "ohos_ports_spec_validate"
+    loader = importlib.machinery.SourceFileLoader(name, str(TOOL_DIR / "validate"))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+V = _load_validator()
+REG = V.SchemaRegistry(SCHEMA_DIR)
+
+
+def ecosystems() -> List[str]:
+    """已登记的生态：schema/ecosystems/ 下 <生态名>.schema.json 的文件名，按名字排序。"""
+    return sorted(
+        p.name[: -len(ECOSYSTEM_SUFFIX)]
+        for p in (SCHEMA_DIR / "ecosystems").glob("*" + ECOSYSTEM_SUFFIX)
+        if p.is_file()
+    )
+
+
+def ecosystem_schema(ecosystem: str) -> Path:
+    return SCHEMA_DIR / "ecosystems" / (ecosystem + ECOSYSTEM_SUFFIX)
+
+
+def _as_dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _lit(value: Any) -> str:
+    """枚举值和常量的写法：字符串原样写出，其他类型用 JSON 写法。"""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _sentences(parts: List[str]) -> str:
+    """把几段说明用“；”接成一句，只在末尾留一个句号。"""
+    parts = [p.strip() for p in parts if p and p.strip()]
+    if not parts:
+        return ""
+    return "；".join(p.rstrip("。") for p in parts) + "。"
+
+
+def _join(path: str, name: str) -> str:
+    return name if not path else "%s.%s" % (path, name)
+
+
+def _cell(text: str) -> str:
+    return str(text).replace("|", "\\|").replace("\n", " ").strip() or "—"
+
+
+def deref(schema: Any, base: Path) -> Tuple[Any, Path]:
+    """沿 $ref 取出定义；本地的字段（例如 description）覆盖被引用定义里的同名字段。返回 (定义, 定义所在的文件)。"""
+    for _ in range(20):
+        if not (isinstance(schema, dict) and "$ref" in schema):
+            return schema, base
+        target, target_base = REG.resolve(schema["$ref"], base)
+        local = {k: v for k, v in schema.items() if k != "$ref"}
+        schema = {**_as_dict(target), **local}
+        base = target_base
+    raise V.SpecError("$ref 循环")
+
+
+def describe(schema: Any, base: Path) -> str:
+    schema, base = deref(schema, base)
+    return str(schema.get("description", "")).strip() if isinstance(schema, dict) else ""
+
+
+def type_text(schema: Any, base: Path) -> str:
+    schema, base = deref(schema, base)
+    if not isinstance(schema, dict):
+        return "任意"
+    if "const" in schema:
+        text = "`%s`" % _lit(schema["const"])
+    elif "enum" in schema:
+        text = "、".join("`%s`" % _lit(x) for x in schema["enum"])
+    elif "type" in schema:
+        types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        parts = []
+        for t in types:
+            if t == "string" and schema.get("format") in FORMAT_ZH:
+                parts.append(FORMAT_ZH[schema["format"]])
+            elif t == "array" and isinstance(schema.get("items"), dict):
+                parts.append("数组（每项：%s）" % type_text(schema["items"], base))
+            else:
+                parts.append(TYPE_ZH.get(t, t))
+        text = " 或 ".join(parts)
+    elif "anyOf" in schema:
+        branches = list(dict.fromkeys(type_text(s, base) for s in schema["anyOf"]))
+        branches.sort(key=lambda b: b == "null")  # 可空的写法里 null 排在最后
+        text = " 或 ".join(branches)
+    elif "oneOf" in schema:
+        text = " 或 ".join(type_text(s, base) for s in schema["oneOf"])
+    elif isinstance(schema.get("items"), dict):
+        text = "数组（每项：%s）" % type_text(schema["items"], base)
+    elif schema.get("allOf"):
+        text = type_text(schema["allOf"][0], base)
+    elif "properties" in schema or schema.get("type") == "object":
+        text = "对象"
+    else:
+        text = "—"
+    if "default" in schema:
+        text += "，默认 `%s`" % _lit(schema["default"])
+    return text
+
+
+def _cond_walk(branch: Any, path: str, label: str, out: Dict[str, str]) -> None:
+    for name in _as_dict(branch).get("required", []):
+        out.setdefault(path + name, label)
+    for name, sub in _as_dict(_as_dict(branch).get("properties")).items():
+        out.setdefault(path + name, label)
+        _cond_walk(sub, "%s%s." % (path, name), label, out)
+
+
+def conditionals(schema: Dict[str, Any], base: Path, prefix: str = "") -> Dict[str, str]:
+    """对象 Schema 里由 if/then 表达的条件必填：{带点的字段路径: 条件说明}。条件说明取 if 上的 x-condition。"""
+    out: Dict[str, str] = {}
+    candidates = [schema] + [s for s in schema.get("allOf", []) if isinstance(s, dict)]
+    for s in candidates:
+        cond = s.get("if")
+        if not isinstance(cond, dict):
+            continue
+        label = cond.get("x-condition", "满足条件时")
+        if isinstance(s.get("then"), dict):
+            _cond_walk(s["then"], prefix, label, out)
+        if isinstance(s.get("else"), dict):
+            _cond_walk(s["else"], prefix, "不满足“%s”时" % label, out)
+    return out
+
+
+def required_text(name: str, schema: Dict[str, Any], path: str, cond: Dict[str, str]) -> str:
+    if name in schema.get("required", []):
+        return "是"
+    if path in cond:
+        return "条件：" + cond[path]
+    return "否"
+
+
+def _variants(schema: Dict[str, Any], base: Path) -> Tuple[List[Tuple[str, Dict[str, Any], Path]], List[str]]:
+    """把 oneOf/anyOf 拆成两部分：带属性的对象分支（各自的条件说明、定义、所在文件），以及其余分支的类型文字。"""
+    objects: List[Tuple[str, Dict[str, Any], Path]] = []
+    simple: List[str] = []
+    for sub in schema.get("oneOf") or schema.get("anyOf") or []:
+        resolved, sbase = deref(sub, base)
+        if isinstance(resolved, dict) and "properties" in resolved:
+            objects.append((resolved.get("x-condition", ""), resolved, sbase))
+        else:
+            simple.append(type_text(resolved, sbase))
+    return objects, list(dict.fromkeys(simple))
+
+
+def emit(schema: Any, base: Path, path: str, required: str, cond: Dict[str, str], rows: List[Row]) -> None:
+    """把一个字段写进表里：对象展开成子字段，数组的每一项也展开，其余写成一行。"""
+    schema, base = deref(schema, base)
+    if not isinstance(schema, dict):
+        rows.append((path, "任意", required, ""))
+        return
+    description = schema.get("description", "").strip()
+
+    objects, simple = _variants(schema, base)
+    if objects:
+        # 几种形式的对象（例如 source 的 sdist 和 git），或者可空的对象（例如 null 或 failure 对象）
+        if description or required != "每项":
+            rows.append((path, " 或 ".join(["对象"] + simple), required, description))
+        names: List[str] = []
+        for _, sub, _ in objects:
+            for name in sub["properties"]:
+                if name not in names:
+                    names.append(name)
+        for name in names:
+            holders = [(label, sub, sbase) for label, sub, sbase in objects if name in sub["properties"]]
+            types = list(dict.fromkeys(type_text(sub["properties"][name], sbase) for _, sub, sbase in holders))
+            descs = _sentences(list(dict.fromkeys(describe(sub["properties"][name], sbase) for _, sub, sbase in holders)))
+            if simple or len(holders) != len(objects):
+                labels = [label for label, _, _ in holders if label]
+                if labels:
+                    req = "条件：" + "；".join(labels)
+                elif simple == ["null"] and len(holders) == 1:
+                    req = "不为 null 时"  # 可空的对象：它的子字段只在它不为 null 时才有
+                else:
+                    req = "条件：满足对应分支时"
+            else:
+                req = "是" if all(name in sub.get("required", []) for _, sub, _ in holders) else "否"
+            rows.append((_join(path, name), " 或 ".join(types), req, descs))
+        return
+    if "properties" in schema:
+        if description or required != "每项":
+            rows.append((path, "对象", required, description))
+        inner = conditionals(schema, base, path + "." if path else "")
+        for name, sub in schema["properties"].items():
+            child = _join(path, name)
+            emit(sub, base, child, required_text(name, schema, child, inner), inner, rows)
+        return
+    if schema.get("type") == "array" and isinstance(schema.get("items"), dict):
+        rows.append((path, type_text(schema, base), required, description))
+        item, _ = deref(schema["items"], base)
+        if isinstance(item, dict) and ("properties" in item or "oneOf" in item or "anyOf" in item):
+            emit(schema["items"], base, path + "[]", "每项", {}, rows)
+        return
+    if schema.get("type") == "object" or "minProperties" in schema:
+        extra = "；键和每个条目的结构见下文" if "propertyNames" in schema else ""
+        rows.append((path, "对象" + extra, required, description))
+        return
+    rows.append((path, type_text(schema, base), required, description))
+
+
+def table(rows: List[Row]) -> str:
+    out = ["| 字段 | 类型 | 必填 | 说明 |", "|---|---|---|---|"]
+    out += ["| `%s` | %s | %s | %s |" % (_cell(p), _cell(t), _cell(r), _cell(d)) for p, t, r, d in rows]
+    return "\n".join(out)
+
+
+def document_rows(schema_file: str) -> Tuple[str, List[Row]]:
+    """一种顶层格式的说明和字段表。带 allOf 的 Schema 把通用字段放在 $defs.common 里。"""
+    path = SCHEMA_DIR / schema_file
+    doc = REG.document(path)
+    root = doc["$defs"]["common"] if "common" in doc.get("$defs", {}) else doc
+    cond = conditionals(root, path)
+    rows: List[Row] = []
+    for name, prop in root.get("properties", {}).items():
+        emit(prop, path, name, required_text(name, root, name, cond), cond, rows)
+    return doc.get("description", ""), rows
+
+
+def _flatten_constraints(
+    schema: Any, base: Path, prefix: str, rows: List[Row], index: Optional[Dict[str, int]] = None
+) -> None:
+    """把“额外约束”的 Schema 展开成行。同一个路径只留一行：先展开的通用定义占住位置，
+    后展开的本地定义（写在 allOf 里靠后的分支）把这一行覆盖掉，也就是以本地为准。"""
+    schema, base = deref(schema, base)
+    if not isinstance(schema, dict):
+        return
+    index = {} if index is None else index
+    for name, sub in schema.get("properties", {}).items():
+        path = _join(prefix, name)
+        own = sub.get("description") if isinstance(sub, dict) else None
+        row = (path, type_text(sub, base), "", own or describe(sub, base))
+        if path in index:
+            rows[index[path]] = row
+        else:
+            index[path] = len(rows)
+            rows.append(row)
+        _flatten_constraints(sub, base, path, rows, index)
+    for sub in schema.get("allOf", []):
+        _flatten_constraints(sub, base, prefix, rows, index)
+
+
+def overlay_rows(ecosystem: str) -> List[Tuple[str, str, List[Row]]]:
+    """一个生态对各文件通用字段的额外约束（$defs 里有同名定义的才生成）。"""
+    path = ecosystem_schema(ecosystem)
+    defs = REG.document(path).get("$defs", {})
+    out = []
+    for name, title in OVERLAY_DEFS:
+        if name in defs:
+            rows: List[Row] = []
+            _flatten_constraints(defs[name], path, "", rows)
+            out.append((title, defs[name].get("description", ""), rows))
+    return out
+
+
+def definition_rows(ecosystem: str, name: str, path_label: str) -> Tuple[str, List[Row]]:
+    """生态定义的一个对象（例如构建记录的 artifact）的字段表。"""
+    path = ecosystem_schema(ecosystem)
+    node = REG.document(path)["$defs"][name]
+    cond = conditionals(node, path, path_label + ".")
+    rows: List[Row] = []
+    for pname, prop in node.get("properties", {}).items():
+        child = _join(path_label, pname)
+        emit(prop, path, child, required_text(pname, node, child, cond), cond, rows)
+    return node.get("description", ""), rows
+
+
+def runtime_rows() -> Tuple[List[Row], Dict[str, List[str]]]:
+    """运行时登记条目的字段：共用的定义，加上各生态的扩展字段。返回 (行, {生态: 该生态扩展字段的名称})。"""
+    basics = SCHEMA_DIR / "common" / "basics.schema.json"
+    prefix = "runtimes.<运行时键>"
+    rows: List[Row] = []
+    entry = REG.document(basics)["$defs"]["runtime-entry"]
+    cond = conditionals(entry, basics, prefix + ".")
+    for name, prop in entry.get("properties", {}).items():
+        emit(prop, basics, _join(prefix, name), required_text(name, entry, _join(prefix, name), cond), cond, rows)
+    extensions: Dict[str, List[str]] = {}
+    for ecosystem in ecosystems():
+        path = ecosystem_schema(ecosystem)
+        for sub in REG.document(path)["$defs"].get("runtime_entry", {}).get("allOf", []):
+            for name, prop in _as_dict(sub).get("properties", {}).items():
+                emit(prop, path, _join(prefix, name), "否", {}, rows)
+                extensions.setdefault(ecosystem, []).append(name)
+    return rows, extensions
+
+
+def taxonomy_sections() -> List[str]:
+    """分类词表的取值表。数据只来自 taxonomy.json。"""
+    doc = json.loads((SPEC_ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+    out = ["## 分类词表（taxonomy.json）的取值\n"]
+    out.append(
+        "当前 `taxonomy_version` 是 `%s`。一级分类、二级主题和各维度的取值以 `taxonomy.json` 为准；"
+        "自动分类规则的含义见 [分类词表](分类词表.md)。\n" % doc["taxonomy_version"]
+    )
+    out.append("### 一级分类和二级主题\n")
+    out.append("| id | 中文名 | 说明 | 二级主题（id 中文名） |")
+    out.append("|---|---|---|---|")
+    for category in doc["categories"]:
+        topics = "；".join("%s %s" % (t["id"], t["name_zh"]) for t in category["topics"]) or "—"
+        out.append("| `%s` | %s | %s | %s |" % (category["id"], category["name_zh"], category["description"], topics))
+    out.append("")
+    out.append(
+        "`package.json` 的 `category` 取一级分类的 id，`topics` 取该分类下的二级主题 id；"
+        "没有规则命中时分类是 `other`，`topics` 为空数组。\n"
+    )
+    for fid, facet in doc["facets"].items():
+        out.append("### 维度 `%s`：%s\n" % (fid, facet.get("name_zh", "")))
+        if facet.get("description"):
+            out.append(facet["description"] + "\n")
+        values = facet["values"]
+        # 实现语言的名称是语言的通行写法，不另起中文名；取值很多时每行放四组，便于浏览
+        name_column = "名称" if fid == "languages" else "中文名"
+        per_row = 4 if len(values) > 40 else 1
+        header = [part for _ in range(per_row) for part in ("id", name_column)]
+        out.append("| " + " | ".join(header) + " |")
+        out.append("| " + " | ".join(["---"] * len(header)) + " |")
+        for start in range(0, len(values), per_row):
+            cells: List[str] = []
+            for value in values[start : start + per_row]:
+                cells += ["`%s`" % value["id"], value["name_zh"]]
+            cells += [""] * (len(header) - len(cells))
+            out.append("| " + " | ".join(cells) + " |")
+        out.append("")
+    by_priority: Dict[Any, int] = {}
+    for rule in doc.get("rules", []):
+        by_priority[rule["priority"]] = by_priority.get(rule["priority"], 0) + 1
+    rule_ecosystems = sorted({str(r.get("ecosystem")) for r in doc.get("rules", [])})
+    out.append(
+        "自动分类规则共 %d 条，用于 %s 生态：优先级 100（具体的上游分类器）%d 条，50（运行时依赖）%d 条，"
+        "40（关键词）%d 条，30 及以下（只写了上级分类器的规则和兜底）%d 条。\n"
+        % (
+            len(doc.get("rules", [])),
+            "、".join(rule_ecosystems) or "任何",
+            by_priority.get(100, 0),
+            by_priority.get(50, 0),
+            by_priority.get(40, 0),
+            sum(n for p, n in by_priority.items() if p <= 30),
+        )
+    )
+    return out
+
+
+HEADER = """# 字段说明
+
+> 本文件由 `tools/gen-field-docs` 从 `schema/` 下的 Schema 和 `taxonomy.json` 生成，**不要手工修改**。
+> 字段的含义以 Schema 里的 `description` 为唯一的依据。重新生成：
+>
+> ```
+> python3 tools/gen-field-docs --output docs/字段说明.md
+> ```
+
+## 怎样读这些表
+
+- 每个文件都有 `schema_version`（整数，从 1 开始）和 `kind`（字符串）。兼容规则：同一个大版本（指仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时，该文件的 `schema_version` 加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。读取方必须忽略不认识的字段。`--lenient` 让旧标签的校验工具忽略它不认识的新增字段；字段改名或删除使 `schema_version` 加 1 之后，要用新标签的校验工具检查按新写法写的文件。详见 [README](../README.md#版本)。
+- JSON 文件使用严格 JSON（RFC 8259），UTF-8 编码，两个空格缩进，文件末尾一个换行，不带注释和尾逗号。人工备注写在 `notes` 字段。
+- 时间写 UTC，格式 `YYYY-MM-DDTHH:MM:SSZ`；日期写 `YYYY-MM-DD`；哈希为小写的 64 位十六进制 sha256。
+- “必填”一栏里的“条件”表示只在满足条件时才必填或才有意义；不写 `when` 的条目对所有运行时生效。
+- 表里用 `[]` 表示数组的每一项，例如 `patches[].file` 是 `patches` 数组每一项里的 `file` 字段。
+"""
+
+ECOSYSTEM_NOTE = (
+    "- 生态扩展部分写在文件的 `ecosystem` 对象里（运行时登记文件写在每个运行时条目里）。"
+    "目前已登记的生态：%s；标有“仅某生态”的字段（例如“仅 Python 生态”）只出现在该生态的文件里。\n"
+)
+
+SECTIONS = [
+    ("package.schema.json", "package.json", "package"),
+    ("port.schema.json", "port.json", "port"),
+    ("compat.schema.json", "compat.json", "compat"),
+    ("build-record.schema.json", "构建记录（build-record）", "build-record"),
+    ("verify-record.schema.json", "验证记录（verify-record）", "verify-record"),
+    ("runtimes.schema.json", "运行时登记文件（runtimes.json）", "runtimes"),
+]
+
+
+def render() -> str:
+    registered = ecosystems()
+    out = [HEADER + (ECOSYSTEM_NOTE % "、".join(registered) if registered else "")]
+
+    basics = SCHEMA_DIR / "common" / "basics.schema.json"
+    basics_defs = REG.document(basics)["$defs"]
+    out.append("## 共用的取值\n")
+    out.append("这些定义被多个文件引用，下面列出各自的写法；字段的含义见各文件的表。\n")
+    out.append(
+        table(
+            [
+                (name, type_text(basics_defs[name], basics), "", basics_defs[name].get("description", ""))
+                for name in ("sha256", "commit", "date-time", "date", "url", "when")
+            ]
+        )
+    )
+    out.append("")
+    out.extend(taxonomy_sections())
+
+    for schema_file, title, kind in SECTIONS:
+        description, rows = document_rows(schema_file)
+        out.append("## %s（kind = `%s`）\n" % (title, kind))
+        out.append(description + "\n")
+        out.append(table(rows))
+        out.append("")
+    for ecosystem in registered:
+        for title, description, rows in overlay_rows(ecosystem):
+            out.append("## `%s` 生态的额外约束：%s\n" % (ecosystem, title))
+            out.append(description + "\n")
+            out.append(table(rows))
+            out.append("")
+
+    for ecosystem in registered:
+        out.append("## `%s` 生态定义的对象\n" % ecosystem)
+        out.append("构建记录里的 `artifact`、`audit`、`metadata_snapshot` 里由生态定义的部分，下面是 `%s` 的定义。\n" % ecosystem)
+        for name, label in OBJECT_DEFS:
+            if name not in REG.document(ecosystem_schema(ecosystem)).get("$defs", {}):
+                continue
+            description, rows = definition_rows(ecosystem, name, label)
+            out.append("### `%s`\n" % label)
+            out.append(description + "\n")
+            out.append(table(rows))
+            out.append("")
+
+    out.append("## 运行时登记条目\n")
+    rows, extensions = runtime_rows()
+    count = sum(len(names) for names in extensions.values())
+    if extensions:
+        detail = "；".join(
+            "%s：%s" % (ecosystem, "、".join("`%s`" % n for n in names)) for ecosystem, names in extensions.items()
+        )
+        out.append(
+            "`runtimes` 对象里每个运行时键对应一个条目，字段如下：前面是各生态共用的，后面 %d 项是生态扩展字段（%s）。\n"
+            % (count, detail)
+        )
+    else:
+        out.append("`runtimes` 对象里每个运行时键对应一个条目，字段如下，都是各生态共用的。\n")
+    out.append(table(rows))
+    out.append("")
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="从 Schema 和分类词表生成字段说明文档。")
+    parser.add_argument("--output", metavar="FILE", help="写入文件（默认输出到标准输出）")
+    parser.add_argument("--check", metavar="FILE", help="与现有文件比较；不一致时退出码为 1")
+    args = parser.parse_args(argv)
+    text = render()
+    if args.check:
+        current = Path(args.check).read_text(encoding="utf-8")
+        if current != text:
+            print(
+                "%s 已经过期，运行 python3 tools/gen-field-docs --output %s 重新生成。" % (args.check, args.check),
+                file=sys.stderr,
+            )
+            return 1
+        return 0
+    if args.output:
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        return 0
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

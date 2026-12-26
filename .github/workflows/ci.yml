@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 测试（Python ${{ matrix.python-version }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 目标机器（鸿蒙 PC 上的自建 runner）上使用的 Python 版本范围
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: 运行测试
+        run: python3 -m unittest discover -s tools/tests
+      - name: 检查字段说明是否与 Schema 一致
+        run: python3 tools/gen-field-docs --check docs/字段说明.md
+      - name: 校验示例包
+        run: >-
+          python3 tools/validate examples/packages/m/moonkite-fib
+          --runtimes tools/fixtures/repo/ok/repo/builders/runtimes.json
+          --strict
+
+  reference:
+    name: 与参照实现核对 Schema 校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: 安装第三方的 jsonschema（只用于核对）
+        run: python3 -m pip install jsonschema
+      - name: 运行对照测试
+        run: python3 -m unittest tools.tests.test_validate.TestReferenceAgreement

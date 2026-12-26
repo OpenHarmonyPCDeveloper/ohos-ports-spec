@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "kind": "package",
+  "name": "moonkite-fib",
+  "category": "science-engineering",
+  "category_source": "auto",
+  "topics": [
+    "testing"
+  ],
+  "role": [
+    "library"
+  ],
+  "interface": [
+    "cli",
+    "library"
+  ],
+  "audience": [
+    "Developers",
+    "Education"
+  ],
+  "languages": [
+    "c",
+    "python"
+  ],
+  "keywords": [
+    "example",
+    "fibonacci"
+  ],
+  "taxonomy_version": 1,
+  "maintainers": [
+    {
+      "account": "moonkite-maintainers",
+      "email": "moonkite-maintainers@example.invalid",
+      "url": "https://example.invalid/moonkite-maintainers"
+    }
+  ],
+  "notes": "虚构的示例包，用来演示适配仓库的目录和元数据格式。名称、地址、哈希都是编造的。",
+  "upstream": {
+    "registry_url": "https://example.invalid/pypi/moonkite-fib/",
+    "homepage": "https://example.invalid/moonkite-fib/",
+    "source_repo": "https://example.invalid/git/moonkite-fib.git",
+    "summary": "计算斐波那契数列的小库（虚构的示例）。",
+    "license": "MIT",
+    "classifiers": [
+      "Development Status :: 4 - Beta",
+      "Intended Audience :: Developers",
+      "Intended Audience :: Education",
+      "License :: OSI Approved :: MIT License",
+      "Programming Language :: C",
+      "Programming Language :: Python :: 3",
+      "Topic :: Scientific/Engineering :: Mathematics"
+    ],
+    "harvested_at": "2026-12-26T00:00:00Z"
+  }
+}

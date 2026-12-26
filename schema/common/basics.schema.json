@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "各文件共用的基础定义",
+  "description": "哈希、时间、日期、地址、备注、构建矩阵、迁移信息、适用条件 when、流水线运行信息、测试结果、失败信息、运行时登记条目和元数据快照。其他 Schema 通过 $ref 引用这里的 $defs；本文件不单独用于校验某个文件。",
+  "x-when-variables": {
+    "runtime": {
+      "type": "string",
+      "description": "运行时键，即运行时登记文件里 runtimes 对象的键，例如 \"python-3.12\"。只能用 == 和 != 比较。"
+    },
+    "runtime_name": {
+      "type": "string",
+      "description": "运行时的名字，即运行时登记条目的 name，例如 \"python\"。只能用 == 和 != 比较。"
+    },
+    "runtime_version": {
+      "type": "version",
+      "description": "运行时的具体版本，即运行时登记条目的 version。"
+    },
+    "abi_generation": {
+      "type": "integer",
+      "description": "运行时的兼容世代号，整数。"
+    },
+    "api_level": {
+      "type": "integer",
+      "description": "系统 API 版本，整数。"
+    },
+    "arch": {
+      "type": "string",
+      "description": "架构，例如 \"aarch64\"。只能用 == 和 != 比较。"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "format": "sha256",
+      "description": "小写的 64 位十六进制 sha256。"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+      "description": "小写的完整提交号，40 位（SHA-1）或 64 位（SHA-256）十六进制。"
+    },
+    "date-time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "format": "date-time",
+      "description": "UTC 时间，格式 YYYY-MM-DDTHH:MM:SSZ。"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "format": "date",
+      "description": "日期，格式 YYYY-MM-DD。"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:\\S+$",
+      "format": "uri",
+      "description": "地址，必须带有协议头。"
+    },
+    "nullable-url": {
+      "description": "地址；没有时为 null。",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/url"
+        }
+      ]
+    },
+    "notes": {
+      "type": "string",
+      "description": "人工备注。文件里不允许写注释，备注写在这里。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "标识符：小写字母和数字，用单个 - 分隔。"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "键：字母、数字、点、下划线和连字符，第一个字符是字母或数字。"
+    },
+    "when": {
+      "type": "string",
+      "pattern": "[A-Za-z_][A-Za-z0-9_]*\\s*(?:==|!=|<=|>=|<|>)\\s*(?:\"[^\"]*\"|-?[0-9]+)",
+      "description": "适用条件，一个表达式字符串；不写表示对所有运行时生效。变量：runtime（运行时键）、runtime_name（运行时的名字）、runtime_version（运行时的具体版本，按版本语义比较）、abi_generation（整数）、api_level（整数）、arch（字符串）。运算符：==、!=、<、<=、>、>=，可以用 and、or 和括号组合。字符串用双引号写，整数直接写；整数变量只能和整数比较，其他变量只能和字符串比较。runtime_version 可以用全部运算符，例如 runtime_version < \"3.13\"；runtime、runtime_name、arch 只能用 == 和 !=。完整说明见 docs/流程规则.md 的“构建矩阵与适用条件”。"
+    },
+    "matrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtimes"
+      ],
+      "description": "构建矩阵。省略时取运行时登记文件的默认值。",
+      "properties": {
+        "runtimes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "description": "构建矩阵包含的运行时键，取值是运行时登记文件里 runtimes 对象的键。"
+        }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from_repo",
+        "legacy_status",
+        "legacy_path",
+        "migrated_at"
+      ],
+      "description": "从旧仓库迁移来的条目填写这一项。写了 migration 的条目里，补丁的 origin 和 forwarded 才可以取 unknown。",
+      "properties": {
+        "from_repo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源的旧仓库，写成“所有者/仓库”的形式。"
+        },
+        "legacy_status": {
+          "type": "string",
+          "minLength": 1,
+          "description": "条目在旧仓库里的状态，照原样记录。"
+        },
+        "legacy_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "条目在旧仓库里的路径。"
+        },
+        "migrated_at": {
+          "description": "迁移日期。",
+          "$ref": "#/$defs/date"
+        }
+      }
+    },
+    "workflow-run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "run_attempt",
+        "url"
+      ],
+      "description": "产生这份记录的那一次流水线运行。",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "流水线运行编号。"
+        },
+        "run_attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "第几次尝试，从 1 开始。"
+        },
+        "url": {
+          "description": "这次运行的页面地址。",
+          "$ref": "#/$defs/url"
+        }
+      }
+    },
+    "test-result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "passed",
+        "failed",
+        "errors",
+        "skipped",
+        "duration_sec",
+        "log_url",
+        "known_failures_hit"
+      ],
+      "description": "测试结果。构建记录和验证记录共用这个结构。",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "pass_with_known_failures",
+            "fail",
+            "not_run"
+          ],
+          "description": "测试结论：pass 通过；pass_with_known_failures 通过，但命中了已声明的已知失败；fail 没有通过；not_run 没有运行。"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "通过的用例数。"
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "失败的用例数。"
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "出错的用例数。"
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "跳过的用例数。"
+        },
+        "duration_sec": {
+          "type": "number",
+          "minimum": 0,
+          "description": "测试用时，单位秒。"
+        },
+        "log_url": {
+          "description": "测试日志的地址；没有日志时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/url"
+            }
+          ]
+        },
+        "known_failures_hit": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "命中的已知失败的测试名，对应 port.json 或 compat.json 里 test.known_failures 每一项的 test；没有命中则为空数组。"
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "code",
+        "message",
+        "log_url"
+      ],
+      "description": "失败信息。",
+      "properties": {
+        "stage": {
+          "$ref": "#/$defs/id",
+          "description": "失败的环节，例如 build、test、audit。"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "机器可读的错误代码。"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "给人看的说明。"
+        },
+        "log_url": {
+          "description": "失败日志的地址；没有日志时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/url"
+            }
+          ]
+        }
+      }
+    },
+    "metadata-snapshot": {
+      "type": "object",
+      "required": [
+        "category",
+        "topics",
+        "taxonomy_version",
+        "license",
+        "summary"
+      ],
+      "description": "构建时 package.json 里各字段的快照。生态扩展部分由生态 Schema 定义，Python 是 ecosystem 对象。",
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/id",
+          "description": "构建时的一级分类。"
+        },
+        "topics": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "构建时的二级主题。"
+        },
+        "taxonomy_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "构建时使用的分类词表版本，即构建时 taxonomy.json 的 taxonomy_version。与当前分类词表的版本不同时，这份构建记录已经作废，见 docs/流程规则.md。"
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "构建时的许可证表达式；取不到时为 null。"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "构建时的上游简介；取不到时为 null。"
+        }
+      }
+    },
+    "runtime-entry": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "abi_generation",
+        "api_level",
+        "arch",
+        "artifact"
+      ],
+      "description": "运行时登记条目。生态扩展字段由生态 Schema 定义。",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "运行时的名字，例如 python。when 表达式里 runtime_name 取这个值；它的取值参与 when 表达式的求值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "运行时的具体版本。when 表达式里 runtime_version 取这个值；它的取值参与 when 表达式的求值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "abi_generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "兼容世代号，从 1 开始。运行时的改动导致已有产物无法使用时加 1。"
+        },
+        "api_level": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "系统 API 版本。"
+        },
+        "arch": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "架构，例如 aarch64。"
+        },
+        "artifact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "sha256"
+          ],
+          "description": "运行时制品。",
+          "properties": {
+            "url": {
+              "description": "运行时制品的下载地址。",
+              "$ref": "#/$defs/url"
+            },
+            "sha256": {
+              "description": "运行时制品的 sha256。",
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "abi_tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null。"
+        },
+        "kernel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "内核版本，例如 1.13.0；没有时为 null。"
+        }
+      }
+    },
+    "runtime-info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "name",
+        "version",
+        "abi_tag",
+        "abi_generation",
+        "kernel",
+        "api_level",
+        "arch",
+        "artifact_sha256"
+      ],
+      "description": "所用运行时的信息，构建记录和验证记录共用；取自构建或验证时的运行时登记文件。",
+      "properties": {
+        "key": {
+          "description": "运行时键，与运行时登记文件里的键相同。",
+          "$ref": "#/$defs/key"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "运行时的名字，例如 python。"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "运行时的具体版本。"
+        },
+        "abi_tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null。"
+        },
+        "abi_generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "兼容世代号。"
+        },
+        "kernel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "内核版本；没有时为 null。"
+        },
+        "api_level": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "系统 API 版本。"
+        },
+        "arch": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "架构，例如 aarch64。"
+        },
+        "artifact_sha256": {
+          "description": "所用运行时制品的 sha256。",
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  }
+}

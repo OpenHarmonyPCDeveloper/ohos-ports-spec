@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "taxonomy/facet",
+      "path": "/role/0"
+    }
+  ],
+  "warnings": []
+}

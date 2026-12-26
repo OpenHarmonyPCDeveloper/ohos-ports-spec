@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "json/duplicate-key",
+      "path": "",
+      "message_contains": "kind"
+    }
+  ],
+  "warnings": []
+}

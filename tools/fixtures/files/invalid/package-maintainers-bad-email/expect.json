@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/maintainers/0/email"
+    },
+    {
+      "code": "schema/format",
+      "path": "/maintainers/0/email"
+    }
+  ],
+  "warnings": []
+}

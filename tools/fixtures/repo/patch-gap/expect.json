@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "patch/numbering",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json"
+    }
+  ],
+  "warnings": []
+}

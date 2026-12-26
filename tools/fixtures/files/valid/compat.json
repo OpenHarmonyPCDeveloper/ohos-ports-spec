@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "kind": "compat",
+  "name": "moonkite-fib",
+  "version": "1.1.0",
+  "requires_runtime": ">=3.9",
+  "provides": [
+    "moonkite_fib"
+  ],
+  "source": {
+    "artifacts": [
+      {
+        "filename": "moonkite_fib-1.1.0-py3-none-any.whl",
+        "sha256": "b13c834c36cd9b3a5bd21f3106d0099b90fc961df04a61ecae65cea696872290"
+      }
+    ]
+  },
+  "test": {
+    "commands": [
+      "python -m pytest tests -q"
+    ],
+    "requires": [
+      "pytest>=7"
+    ],
+    "timeout_sec": 300
+  },
+  "known_issues": [
+    {
+      "description": "1.1.0 只有纯 Python 的实现，数列很大时比 1.2.0 慢得多。",
+      "upstream_issue": null
+    }
+  ],
+  "notes": "1.1.0 没有扩展模块，安装上游的通用 wheel 就能使用，所以登记为验证兼容。",
+  "ecosystem": {
+    "name": "python",
+    "install": "wheel"
+  }
+}

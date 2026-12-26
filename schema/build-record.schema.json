@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "build-record",
+  "description": "构建记录（kind = build-record）。由构建机器生成，每次构建一份，不手工编写。记录里不保存发布状态，发布状态由使用方根据记录推导。record_id 的拼接规则见 docs/流程规则.md。",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common"
+    },
+    {
+      "description": "生态扩展部分的额外约束。identity.ecosystem 是 python 时，引用 schema/ecosystems/python.schema.json 的 $defs.build_record_file；增加生态时在这里追加一段同样写法的 if/then。",
+      "if": {
+        "x-condition": "identity.ecosystem 为 python 时",
+        "properties": {
+          "identity": {
+            "required": [
+              "ecosystem"
+            ],
+            "properties": {
+              "ecosystem": {
+                "const": "python"
+              }
+            }
+          }
+        },
+        "required": [
+          "identity"
+        ]
+      },
+      "then": {
+        "$ref": "ecosystems/python.schema.json#/$defs/build_record_file"
+      }
+    },
+    {
+      "description": "identity.ecosystem 不在已登记的生态里时，metadata_snapshot 不允许有生态扩展字段。增加生态时，在 enum 里加上新的生态名。",
+      "if": {
+        "x-condition": "identity.ecosystem 不在已登记的生态里时",
+        "properties": {
+          "identity": {
+            "required": [
+              "ecosystem"
+            ],
+            "properties": {
+              "ecosystem": {
+                "not": {
+                  "enum": [
+                    "python"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "identity"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metadata_snapshot": {
+            "$ref": "common/basics.schema.json#/$defs/metadata-snapshot",
+            "unevaluatedProperties": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "record_id",
+        "identity",
+        "runtime",
+        "artifact",
+        "patches_applied",
+        "patches_skipped",
+        "provenance",
+        "result",
+        "metadata_snapshot",
+        "audit"
+      ],
+      "if": {
+        "x-condition": "result.build 为 failed 时 artifact、audit 为 null，result.failure 必填",
+        "properties": {
+          "result": {
+            "required": [
+              "build"
+            ],
+            "properties": {
+              "build": {
+                "const": "failed"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "then": {
+        "properties": {
+          "artifact": {
+            "type": "null"
+          },
+          "audit": {
+            "type": "null"
+          },
+          "result": {
+            "required": [
+              "failure"
+            ],
+            "properties": {
+              "failure": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "artifact": {
+            "type": "object"
+          },
+          "audit": {
+            "type": "object"
+          }
+        }
+      },
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1,
+          "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+        },
+        "kind": {
+          "type": "string",
+          "const": "build-record",
+          "description": "文件种类，固定是 build-record。"
+        },
+        "record_id": {
+          "description": "记录编号：把记录种类（kind 的值 build-record）和 identity 里的 ecosystem、name、version、runtime 共五项，按这个顺序拼接后计算 sha256，写成小写的十六进制。相同的输入得到相同的编号；重新构建不改变它。写法见 docs/流程规则.md。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "runtime": {
+          "description": "所用运行时的信息，取自构建时的运行时登记文件。",
+          "$ref": "common/basics.schema.json#/$defs/runtime-info"
+        },
+        "artifact": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "产物的描述，由生态扩展定义（Python 见 schema/ecosystems/python.schema.json 的 build_record_artifact）。构建失败时为 null。"
+        },
+        "patches_applied": {
+          "type": "array",
+          "description": "实际应用的补丁。",
+          "items": {
+            "$ref": "#/$defs/patch_applied"
+          }
+        },
+        "patches_skipped": {
+          "type": "array",
+          "description": "因适用条件不成立而没有应用的补丁。",
+          "items": {
+            "$ref": "#/$defs/patch_skipped"
+          }
+        },
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "result": {
+          "$ref": "#/$defs/result"
+        },
+        "metadata_snapshot": {
+          "description": "构建时 package.json 里各字段的快照；taxonomy_version 记下构建时使用的分类词表版本。生态扩展字段由生态 Schema 定义（Python 是 ecosystem 对象）。",
+          "$ref": "common/basics.schema.json#/$defs/metadata-snapshot"
+        },
+        "audit": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "产物的检查结果，由生态扩展定义（Python 见 schema/ecosystems/python.schema.json 的 build_record_audit）。构建失败时为 null。"
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ecosystem",
+        "name",
+        "version",
+        "runtime"
+      ],
+      "description": "这条记录标识的是哪个包的哪个版本在哪个运行时上的构建。同一个包版本在同一个运行时上只有一条构建记录，重新构建后更新这条记录的 sha256 和发布时间。record_id 由文件的 kind 和这里的字段算出。",
+      "properties": {
+        "ecosystem": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "生态名，例如 python。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "规范化包名。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "上游版本，与 port.json 的 version 相同。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        },
+        "runtime": {
+          "description": "所用运行时的键，与下面 runtime 对象的 key 相同。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "$ref": "common/basics.schema.json#/$defs/key",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
+        }
+      }
+    },
+    "patch_applied": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "补丁文件的路径，与 port.json 的 patches 里的 file 相同。"
+        },
+        "sha256": {
+          "description": "补丁文件的 sha256。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "patch_skipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "reason"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "补丁文件的路径，与 port.json 的 patches 里的 file 相同。"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "跳过的原因，例如 when 条件不成立。"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "commit",
+        "path",
+        "port_sha256",
+        "source",
+        "toolchain",
+        "dependencies",
+        "builder_version",
+        "build_parameters",
+        "workflow_run",
+        "started_at",
+        "finished_at"
+      ],
+      "description": "这次构建用了什么：配方、源码、工具链和环境。",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "配方所在的仓库，写成“所有者/仓库”的形式。"
+        },
+        "commit": {
+          "description": "构建时配方仓库的提交号。",
+          "$ref": "common/basics.schema.json#/$defs/commit"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "配方（port.json）在仓库里的路径。"
+        },
+        "port_sha256": {
+          "description": "构建用的 port.json 的 sha256。",
+          "$ref": "common/basics.schema.json#/$defs/sha256"
+        },
+        "source": {
+          "description": "实际使用的源码，结构与 port.json 的 source 相同。",
+          "oneOf": [
+            {
+              "x-condition": "type 为 sdist 时",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "url",
+                "sha256"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "sdist",
+                  "description": "源码类型：sdist 是源码包，git 是从代码仓库取固定提交的源码。"
+                },
+                "url": {
+                  "description": "源码包的下载地址。",
+                  "$ref": "common/basics.schema.json#/$defs/url"
+                },
+                "sha256": {
+                  "description": "源码包的 sha256。",
+                  "$ref": "common/basics.schema.json#/$defs/sha256"
+                }
+              }
+            },
+            {
+              "x-condition": "type 为 git 时",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "url",
+                "commit"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "git",
+                  "description": "源码类型：sdist 是源码包，git 是从代码仓库取固定提交的源码。"
+                },
+                "url": {
+                  "description": "代码仓库的地址。",
+                  "$ref": "common/basics.schema.json#/$defs/url"
+                },
+                "commit": {
+                  "description": "固定的提交号。",
+                  "$ref": "common/basics.schema.json#/$defs/commit"
+                }
+              }
+            }
+          ]
+        },
+        "toolchain": {
+          "type": "array",
+          "description": "构建用的工具链。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "工具名。"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "description": "工具版本。"
+              }
+            }
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "构建时实际安装的依赖。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "依赖名。"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "description": "依赖版本。"
+              }
+            }
+          }
+        },
+        "builder_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "构建程序的版本。"
+        },
+        "build_parameters": {
+          "type": "object",
+          "description": "构建参数。不能包含密钥、令牌之类的敏感信息。"
+        },
+        "workflow_run": {
+          "$ref": "common/basics.schema.json#/$defs/workflow-run"
+        },
+        "started_at": {
+          "description": "构建开始的时间。",
+          "$ref": "common/basics.schema.json#/$defs/date-time"
+        },
+        "finished_at": {
+          "description": "构建结束的时间。",
+          "$ref": "common/basics.schema.json#/$defs/date-time"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "build",
+        "test",
+        "failure"
+      ],
+      "description": "构建和测试的结果。",
+      "properties": {
+        "build": {
+          "type": "string",
+          "enum": [
+            "success",
+            "failed"
+          ],
+          "description": "构建结论：success 成功；failed 失败。"
+        },
+        "test": {
+          "$ref": "common/basics.schema.json#/$defs/test-result"
+        },
+        "failure": {
+          "description": "失败信息；没有失败时为 null。",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "common/basics.schema.json#/$defs/failure"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

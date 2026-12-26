@@ -1,0 +1,33 @@
+# 变更记录
+
+本文件记录每个版本的改动，格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+兼容的规则：“大版本”指仓库标签的主版本号，v0.x 阶段同样遵守这套规则。同一个大版本内只增加字段，不删除、不改名；删除或改名一个字段时，该文件的 `schema_version` 加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。`--lenient` 让旧标签的校验工具忽略它不认识的新增字段；字段改名或删除使 `schema_version` 加 1 之后，要用新标签的校验工具检查按新写法写的文件。分类词表的取值或规则发生变化、且会让已有包的分类结果变化时，`taxonomy_version` 加 1。
+
+## [Unreleased]
+
+无。
+
+## [0.1.0] - 2026-12-26
+
+首个版本。所有文件的 `schema_version` 是 1，分类词表的 `taxonomy_version` 是 1。
+
+### Added
+
+- **六种格式的 Schema**（JSON Schema draft 2020-12）：`package.json`、`port.json`、`compat.json`、构建记录、验证记录、运行时登记文件；各文件共用的定义（补丁清单、依赖声明、测试声明，以及哈希、时间、地址、构建矩阵、迁移信息、`when` 表达式、运行时信息、元数据快照）。
+- **package.json 的维护者字段 `maintainers`**：可选。每一项是对象：`account`（账号名）必填，`email`（邮箱）、`url`（地址）可选。
+- **Python 生态的扩展格式** `schema/ecosystems/python.schema.json`：port.json 和 compat.json 的 `ecosystem` 对象、构建记录的 `artifact` 和 `audit`、运行时登记条目的 Python 字段，以及对版本号（PEP 440）和依赖写法（PEP 508、Conan 配方）的约束。增加生态的方法见 `schema/ecosystems/README.md`。
+- **分类词表** `taxonomy.json`：16 个一级分类、103 个二级主题、四个维度（角色 6 个、使用方式 5 个、适用人群 13 个、实现语言 590 个取值），以及 221 条 Python 的自动分类规则。
+- **适用条件 `when`**：语法、通用的运行时变量（`runtime`、`runtime_name`、`runtime_version`、`abi_generation`、`api_level`、`arch`），版本号的比较规则。
+- **记录编号 `record_id`**：构建记录和验证记录各有编号，由记录种类（`build-record` 或 `verify-record`）、生态、包名、版本、运行时五项按固定顺序拼接后计算 sha256，各项的取值不能含有换行符。相同的输入得到相同的编号，重新构建、重新验证不改变它；同一种记录对同一个包版本在同一个运行时上的编号稳定。拼接规则见 `docs/流程规则.md`。
+- **构建记录的分类快照**：`metadata_snapshot` 记下构建时 package.json 的分类和当时使用的分类词表版本 `taxonomy_version`。分类词表的版本变化后，版本与之不同的构建记录作废，从记录存放处删除并重新构建，见 `docs/流程规则.md`。
+- **校验工具** `tools/validate`：只依赖标准库，需要 Python 3.12 或更高版本。按 Schema 校验、交叉检查（目录结构与文件内容是否一致、补丁、`when` 表达式、分类取值、构建记录快照的词表版本、写死的本机路径、记录编号等），输出人可读的报告或 `--json` 的机器可读结果。
+- **字段说明生成工具** `tools/gen-field-docs` 和生成的 `docs/字段说明.md`。
+- **模板** `templates/`（三种文件的最小骨架）和**示例包** `examples/packages/m/moonkite-fib/`（含一个需要适配的版本和一个验证兼容的版本）。
+- **测试样例** `tools/fixtures/` 和**测试** `tools/tests/`：60 个测试；12 个合法的单个文件、131 个不合法的单个文件样例、37 个小仓库样例。
+- **文档**：`docs/目录规范.md`、`docs/流程规则.md`、`docs/权限与安全.md`、`docs/分类词表.md`。
+- **开源发布所需的文件**：贡献指南 `CONTRIBUTING.md`、行为准则 `CODE_OF_CONDUCT.md`、安全策略 `SECURITY.md`、代码所有者 `.github/CODEOWNERS`；两个脚本和测试文件带 SPDX 许可证头。
+- **持续集成** `.github/workflows/ci.yml`：在 Python 3.12 到 3.15 上运行测试、检查字段说明、校验示例包，并用第三方的 `jsonschema` 核对 Schema 校验的实现。
+
+[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.0

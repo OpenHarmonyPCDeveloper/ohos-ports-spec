@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "dir/first-char-mismatch",
+      "file": "packages/x/moonkite-fib/package.json"
+    }
+  ],
+  "warnings": []
+}

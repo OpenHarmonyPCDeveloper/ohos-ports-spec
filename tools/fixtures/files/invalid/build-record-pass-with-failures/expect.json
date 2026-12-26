@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "result/verdict",
+      "path": "/result/test/verdict"
+    }
+  ],
+  "warnings": []
+}

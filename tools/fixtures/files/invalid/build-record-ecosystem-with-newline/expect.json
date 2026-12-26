@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/not",
+      "path": "/identity/ecosystem",
+      "message_contains": "换行符"
+    }
+  ],
+  "warnings": []
+}

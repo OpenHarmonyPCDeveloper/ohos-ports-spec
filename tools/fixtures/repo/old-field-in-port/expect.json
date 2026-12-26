@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/additionalProperties",
+      "file": "packages/s/starlamp-fft/0.4.1/port.json",
+      "path": "/publish"
+    }
+  ],
+  "warnings": []
+}

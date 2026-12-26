@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/ecosystem",
+      "message_contains": "script"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "kind": "port",
+  "name": "starlamp-fft",
+  "version": "0.4.1",
+  "requires_runtime": ">=3.9",
+  "provides": [
+    "starlamp_fft"
+  ],
+  "source": {
+    "type": "git",
+    "url": "https://example.invalid/git/starlamp-fft.git",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "matrix": {
+    "runtimes": [
+      "python-3.12"
+    ]
+  },
+  "matrix_note": "只有 3.12 的运行时上带有它依赖的 SIMD 数学库。",
+  "patches": [
+    {
+      "file": "patches/0001-skip-failing-simd-test.patch",
+      "sha256": "5955e3b59944a14f915eab26c27f40a2d1402951aa2d34718b643e055ea10956",
+      "origin": "unknown",
+      "forwarded": "unknown",
+      "applied_upstream": null,
+      "bug": null,
+      "description": "旧仓库里就有的补丁，来源没有记录。"
+    }
+  ],
+  "requirements": {
+    "build": [
+      "meson-python",
+      "cython>=3.0"
+    ],
+    "host": [
+      "zlib/1.2.13",
+      "ffmpeg/6.0@myuser/stable"
+    ],
+    "run": [
+      "numpy>=1.21; python_version >= \"3.9\""
+    ]
+  },
+  "test": {
+    "commands": [
+      "python -m pytest --pyargs starlamp_fft -q"
+    ]
+  },
+  "blockers": [
+    {
+      "reason": "上游的 SIMD 汇编在 aarch64 上编译失败。",
+      "upstream_issue": "https://example.invalid/git/starlamp-fft/issues/31"
+    }
+  ],
+  "notes": "",
+  "migration": {
+    "from_repo": "example-owner/old-ports",
+    "legacy_status": "blocked",
+    "legacy_path": "starlamp-fft",
+    "migrated_at": "2026-12-01"
+  },
+  "ecosystem": {
+    "name": "python",
+    "backend": "meson-python",
+    "cross_file": "build/ohos-aarch64.ini",
+    "abi": "abi3"
+  },
+  "publish": {
+    "enabled": false,
+    "target": "pip-ohpcd"
+  }
+}

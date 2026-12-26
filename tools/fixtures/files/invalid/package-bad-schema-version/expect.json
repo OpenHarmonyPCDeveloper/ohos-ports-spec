@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/const",
+      "path": "/schema_version"
+    }
+  ],
+  "warnings": []
+}

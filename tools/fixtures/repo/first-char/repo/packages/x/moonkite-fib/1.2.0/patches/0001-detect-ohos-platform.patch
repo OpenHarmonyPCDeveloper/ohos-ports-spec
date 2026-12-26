@@ -1,0 +1,25 @@
+--- a/setup.py
++++ b/setup.py
+@@ -1,9 +1,22 @@
++import platform
+ import sysconfig
+ from setuptools import Extension, setup
++from setuptools.dist import Distribution
++
++
++class OhosDistribution(Distribution):
++    """Report the OpenHarmony platform so wheels get the right platform tag."""
++
++    def get_platform(self):
++        if "ohos" in platform.release().lower():
++            return "ohos-" + platform.machine()
++        return super().get_platform()
++
+ 
+ setup(
+     name="moonkite_fib",
+     version="1.2.0",
+     description="Compute Fibonacci numbers (fictional example package)",
++    distclass=OhosDistribution,
+     ext_modules=[Extension("moonkite_fib._fast", sources=["moonkite_fib/_fast.c"])],
+ )

@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/type",
+      "path": "/maintainers/0"
+    }
+  ],
+  "warnings": []
+}
