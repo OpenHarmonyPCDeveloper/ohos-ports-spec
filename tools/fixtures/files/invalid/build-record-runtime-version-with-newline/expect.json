@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/not",
+      "path": "/runtime/version",
+      "message_contains": "换行符"
+    }
+  ],
+  "warnings": []
+}

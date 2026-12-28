@@ -146,11 +146,13 @@ tools/fixtures/repo/matrix-note/repo/packages/m/moonkite-fib/1.2.0/port.json（p
 
 每条问题前面是级别（错误或警告）和位置：文件内的 JSON pointer，或者脚本的“文件:行号”；后面方括号里是代码，形如 `类别/具体问题`，便于在流水线里按代码处理。
 
-退出码：`0` 没有错误；`1` 有错误（加了 `--strict` 时，有警告也算）；`2` 用法错误或工具自身出错。
+退出码：`0` 没有错误；`1` 有错误（加了 `--strict` 时，有警告也算）；`2` 用法错误、规范文件自身有问题或工具自身出错。
 
 `--json` 输出一个对象：`tool_version`（工具的版本）、`ok`、`items_checked`、`error_count`、`warning_count`、`runtimes_file`，以及 `files` 数组（每项有 `path`、`kind` 和 `issues`；每个问题有 `severity`、`code`、`path`、`location`、`message`）。
 
 `ok` 与退出码同口径：没有错误时为 true；加了 `--strict` 时还要没有警告。
+
+退出码是 `2` 时没有检查结果。加了 `--json`，标准输出仍是一个对象，只有三项：`tool_version`、`ok`（此时是 false）和 `error`。`error` 有 `kind` 和 `message`，`kind` 是 `usage`（用法错误）、`spec`（规范文件自身有问题，例如 Schema 或分类词表读不出来）或 `tool`（工具自身出错），`message` 是错误的说明。说明错误的文字同时写在标准错误里。
 
 ### 测试
 

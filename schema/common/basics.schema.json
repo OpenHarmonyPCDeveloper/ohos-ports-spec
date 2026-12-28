@@ -388,14 +388,24 @@
             "string",
             "null"
           ],
-          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null。"
+          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "type": "string",
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         },
         "kernel": {
           "type": [
             "string",
             "null"
           ],
-          "description": "内核版本，例如 1.13.0；没有时为 null。"
+          "description": "内核版本，例如 1.13.0；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "type": "string",
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         }
       }
     },
@@ -422,19 +432,32 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "运行时的名字，例如 python。"
+          "description": "运行时的名字，例如 python；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         },
         "version": {
           "type": "string",
           "minLength": 1,
-          "description": "运行时的具体版本。"
+          "description": "运行时的具体版本；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         },
         "abi_tag": {
           "type": [
             "string",
             "null"
           ],
-          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null。"
+          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "type": "string",
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         },
         "abi_generation": {
           "type": "integer",
@@ -446,7 +469,12 @@
             "string",
             "null"
           ],
-          "description": "内核版本；没有时为 null。"
+          "description": "内核版本；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "not": {
+            "type": "string",
+            "description": "含有换行符",
+            "pattern": "[\\n\\r]"
+          }
         },
         "api_level": {
           "type": "integer",

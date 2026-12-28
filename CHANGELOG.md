@@ -8,6 +8,14 @@
 
 无。
 
+## [0.1.1] - 2026-12-28
+
+### Fixed
+
+- **运行时信息里的取值都是单行值**：运行时登记条目的 `abi_tag`、`kernel`，以及构建记录、验证记录里 `runtime` 对象的 `name`、`version`、`abi_tag`、`kernel`，不能含有换行符（LF 或 CR），违反时报告 `schema/not`。这些取值用来说明运行时环境，应当是单行的值。
+- **校验工具以退出码 2 结束时的 `--json` 输出**：用法错误、规范文件自身有问题或工具自身出错时，加了 `--json` 也会输出一个对象（`tool_version`、`ok`、`error`），不再是空白。
+- **持续集成的参照任务**把第三方的 `jsonschema` 限定在大版本 4，上游发布新的大版本后对照任务不会无故失败。
+
 ## [0.1.0] - 2026-12-26
 
 首个版本。所有文件的 `schema_version` 是 1，分类词表的 `taxonomy_version` 是 1。
@@ -29,5 +37,6 @@
 - **开源发布所需的文件**：贡献指南 `CONTRIBUTING.md`、行为准则 `CODE_OF_CONDUCT.md`、安全策略 `SECURITY.md`、代码所有者 `.github/CODEOWNERS`；两个脚本和测试文件带 SPDX 许可证头。
 - **持续集成** `.github/workflows/ci.yml`：在 Python 3.12 到 3.15 上运行测试、检查字段说明、校验示例包，并用第三方的 `jsonschema` 核对 Schema 校验的实现。
 
-[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.1
 [0.1.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.0

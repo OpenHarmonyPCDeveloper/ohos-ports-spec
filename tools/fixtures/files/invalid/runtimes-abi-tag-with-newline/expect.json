@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/not",
+      "path": "/runtimes/python-3.12/abi_tag",
+      "message_contains": "换行符"
+    }
+  ],
+  "warnings": []
+}

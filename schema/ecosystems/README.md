@@ -42,7 +42,7 @@ Python 另外拆出了一些被引用的定义（例如 `normalized_name`、`pep
    - 对象一律写 `"additionalProperties": false`，这样拼错的字段名会被发现；
    - 依赖、版本号这类有固定写法的字符串用 `pattern` 表达；
    - 条件必填用 `if`/`then`，并在 `if` 上写 `"x-condition": "<一句人可读的条件>"`，文档生成工具用它生成“必填”一栏；
-   - 用 `not` 禁止某种取值时（例如字段不能含有换行符），在 `not` 里用 `description` 写明被禁止的是什么（例如“含有换行符”），校验工具把它放进报错信息；
+   - 用 `not` 禁止某种取值时（例如字段不能含有换行符），在 `not` 里用 `description` 写明被禁止的是什么（例如“含有换行符”），校验工具把它放进报错信息。字段可以为 null 时，在 `not` 里同时写 `"type": "string"`，否则 null 也会被拒绝；
    - `runtime_entry` 写成 `allOf`（共用的 `runtime-entry` 定义 + 本生态的字段），并写 `"unevaluatedProperties": false`。
 
 2. 在通用 Schema 里登记新生态：

@@ -40,7 +40,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
+      # 限定在大版本 4：上游发布新的大版本之后，对照任务不因为参照实现的变动而无故失败
       - name: 安装第三方的 jsonschema（只用于核对）
-        run: python3 -m pip install jsonschema
+        run: python3 -m pip install "jsonschema>=4,<5"
       - name: 运行对照测试
         run: python3 -m unittest tools.tests.test_validate.TestReferenceAgreement

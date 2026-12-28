@@ -65,12 +65,20 @@ def run(args, cwd=None):
     return code, json.loads(out.getvalue())
 
 
-def usage_code(args):
-    """用法错误时 argparse 以 SystemExit(2) 退出；返回退出码。"""
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        with unittest.TestCase().assertRaises(SystemExit) as cm:
-            V.main([str(a) for a in args])
-    return cm.exception.code
+def usage_error(args):
+    """不加 --json 运行一个用法错误的命令行，返回 (退出码, 标准输出, 标准错误)。"""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = V.main([str(a) for a in args])
+    return code, out.getvalue(), err.getvalue()
+
+
+def main_output(args):
+    """在进程内运行校验工具，返回 (退出码, 标准输出, 标准错误)。"""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = V.main([str(a) for a in args])
+    return code, out.getvalue(), err.getvalue()
 
 
 def issues_by_file(result, suffix):
@@ -667,7 +675,8 @@ class TestSnapshotTaxonomyVersion(unittest.TestCase):
 
 
 class TestRuntimeRegistry(unittest.TestCase):
-    """运行时登记条目的 name、version 参与 when 表达式的求值（runtime_name、runtime_version），不能含有换行符。"""
+    """运行时登记条目里的取值都是单行值：name、version 参与 when 表达式的求值（runtime_name、runtime_version），
+    abi_tag、kernel 用来说明运行时环境。所以不能含有换行符。"""
 
     def test_name_and_version_reject_newlines(self):
         registry = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))
@@ -695,6 +704,91 @@ class TestRuntimeRegistry(unittest.TestCase):
                     self.assertEqual(code, 1)
                     self.assertEqual([(i["code"], i["path"]) for i in errors], [("schema/not", "/runtimes/python-3.12/" + field)], json.dumps(result, ensure_ascii=False))
                     self.assertIn("换行符", errors[0]["message"])
+
+    def test_abi_tag_and_kernel_reject_newlines(self):
+        # 登记条目里的运行时信息用来说明运行时环境，都是单行值；abi_tag、kernel 没有时仍然可以是 null
+        registry = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))
+        entry = registry["runtimes"]["python-3.12"]
+        self.assertEqual((entry["abi_tag"], entry["kernel"]), ("cp312", "1.13.0"))
+        cases = [
+            ("abi_tag", "cp3\n12"),
+            ("abi_tag", "cp312\n"),
+            ("abi_tag", "cp312\r\n"),
+            ("abi_tag", "cp3\r12"),
+            ("kernel", "1.13\n.0"),
+            ("kernel", "1.13.0\n"),
+            ("kernel", "1.13.0\r\n"),
+            ("kernel", "1.13\r.0"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "runtimes.json"
+            for field, value in cases:
+                with self.subTest(field=field, value=value):
+                    doc = json.loads(json.dumps(registry))
+                    doc["runtimes"]["python-3.12"][field] = value
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path])
+                    errors = all_errors(result)
+                    self.assertEqual(code, 1)
+                    self.assertEqual([(i["code"], i["path"]) for i in errors], [("schema/not", "/runtimes/python-3.12/" + field)], json.dumps(result, ensure_ascii=False))
+                    self.assertIn("换行符", errors[0]["message"])
+            for field in ("abi_tag", "kernel"):
+                with self.subTest(field=field, value=None):
+                    doc = json.loads(json.dumps(registry))
+                    doc["runtimes"]["python-3.12"][field] = None
+                    path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    code, result = run([path])
+                    self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
+
+
+class TestRecordRuntimeInfo(unittest.TestCase):
+    """构建记录、验证记录里 runtime 对象的 name、version、abi_tag、kernel 用来说明运行时环境，都是单行值。"""
+
+    CASES = [
+        ("name", "py\nthon"),
+        ("name", "python\n"),
+        ("name", "py\rthon"),
+        ("version", "3.12\n15"),
+        ("version", "3.12.15\n"),
+        ("version", "3.12.15\r\n"),
+        ("abi_tag", "cp3\n12"),
+        ("abi_tag", "cp312\n"),
+        ("abi_tag", "cp312\r\n"),
+        ("kernel", "1.13\n.0"),
+        ("kernel", "1.13.0\n"),
+        ("kernel", "1.13\r.0"),
+    ]
+
+    def test_runtime_object_rejects_newlines(self):
+        valid = FIXTURES / "files" / "valid"
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind, filename in (("build-record", "build-record.json"), ("verify-record", "verify-record.json")):
+                original = json.loads((valid / filename).read_text(encoding="utf-8"))
+                self.assertEqual(
+                    (original["runtime"]["name"], original["runtime"]["version"], original["runtime"]["abi_tag"], original["runtime"]["kernel"]),
+                    ("python", "3.12.15", "cp312", "1.13.0"),
+                )
+                path = Path(tmp) / filename
+                for field, value in self.CASES:
+                    with self.subTest(kind=kind, field=field, value=value):
+                        doc = json.loads(json.dumps(original))
+                        doc["runtime"][field] = value
+                        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                        code, result = run([path])
+                        self.assertEqual(code, 1)
+                        self.assertEqual(
+                            [(i["code"], i["path"], i["message"]) for i in all_errors(result)],
+                            [("schema/not", "/runtime/" + field, "不允许的取值：含有换行符")],
+                            json.dumps(result, ensure_ascii=False),
+                        )
+                # abi_tag、kernel 没有时仍然可以是 null
+                for field in ("abi_tag", "kernel"):
+                    with self.subTest(kind=kind, field=field, value=None):
+                        doc = json.loads(json.dumps(original))
+                        doc["runtime"][field] = None
+                        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                        code, result = run([path])
+                        self.assertEqual((code, result["error_count"], result["warning_count"]), (0, 0, 0), json.dumps(result, ensure_ascii=False, indent=1))
 
 
 class TestAddingEcosystem(unittest.TestCase):
@@ -1058,6 +1152,7 @@ class TestCommandLine(unittest.TestCase):
         body = json.loads(proc.stdout)
         self.assertEqual(sorted(body), sorted(["error_count", "files", "items_checked", "ok", "runtimes_file", "tool_version", "warning_count"]))
         self.assertTrue(body["ok"])
+        self.assertNotIn("error", body)  # 正常完成的输出里没有 error，它只出现在退出码 2 的时候
         proc = subprocess.run([sys.executable, str(ROOT / "tools" / "validate"), str(ROOT / "templates" / "port.json")], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(proc.returncode, 1)
         self.assertIn("错误", proc.stdout)
@@ -1123,8 +1218,13 @@ class TestCommandLine(unittest.TestCase):
             self.assertIn("kind/unknown", {i["code"] for i in all_errors(result)})
             message = [i["message"] for i in all_errors(result) if i["code"] == "kind/unknown"][0]
             self.assertNotIn("--kind", message)  # 工具没有这个选项，提示里不能让用户去用它
-        self.assertEqual(usage_code(["--repo", ".", "x"]), 2)
-        self.assertEqual(usage_code(["--strict", "--lenient", str(ROOT)]), 2)
+        # 用法错误：退出码 2，用法和原因写在标准错误，标准输出是空的
+        for arguments in (["--repo", ".", "x"], ["--strict", "--lenient", str(ROOT)], ["--bogus"], ["--repo"]):
+            with self.subTest(args=arguments):
+                code, out, err = usage_error(arguments)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("usage:", err)
+                self.assertIn("error:", err)
         code, _ = run([ROOT / "no-such-file.json"])
         self.assertEqual(code, 1)
 
@@ -1142,23 +1242,122 @@ class TestCommandLine(unittest.TestCase):
             self.assertTrue(any(i["message"].startswith("用作运行时登记文件的文件") for i in all_errors(result)), json.dumps(result, ensure_ascii=False))
 
     def test_tool_error_exits_2(self):
-        """工具自身出错时退出码是 2，并说明这不是被校验文件的问题。"""
+        """工具自身出错时退出码是 2，并说明这不是被校验文件的问题；不加 --json 时标准输出是空的。"""
         original = V.validate_target
 
         def broken(*args, **kwargs):
             raise PermissionError("Permission denied: 'packages/x/y/1.0'")
 
         V.validate_target = broken
-        err = io.StringIO()
         try:
-            with contextlib.redirect_stderr(err):
-                code = V.main(["--json", str(ROOT)])
+            code, out, err = main_output([ROOT])
         finally:
             V.validate_target = original
-        self.assertEqual(code, 2)
-        self.assertIn("校验工具自身出错", err.getvalue())
-        self.assertIn("PermissionError", err.getvalue())
-        self.assertIn("不是文件有问题", err.getvalue())
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("校验工具自身出错", err)
+        self.assertIn("PermissionError", err)
+        self.assertIn("不是文件有问题", err)
+
+    def test_json_output_when_the_tool_cannot_finish(self):
+        """退出码 2 的三种情况，加了 --json 时标准输出都是一个对象：tool_version、ok（false）和 error（kind、message）。
+        没有检查结果，所以没有 files 等字段；说明错误的文字同时写在标准错误里。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            broken_taxonomy = Path(tmp) / "taxonomy.json"
+            broken_taxonomy.write_text("{", encoding="utf-8")
+            original = V.validate_target
+
+            def crash(*args, **kwargs):
+                raise PermissionError("Permission denied: 'packages/x/y/1.0'")
+
+            V.validate_target = crash
+            try:
+                cases = [
+                    (["--json", "--bogus"], "usage", "--bogus"),
+                    (["--repo", ".", "--json", "x"], "usage", "不能同时给出"),
+                    (["--bogus", "--json"], "usage", "--bogus"),  # --json 写在出错的参数后面也一样
+                    (["--json", str(ROOT)], "tool", "PermissionError"),
+                    (["--json", str(ROOT), "--taxonomy", broken_taxonomy], "spec", "分类词表"),
+                ]
+                for arguments, kind, text in cases:
+                    with self.subTest(args=arguments):
+                        code, out, err = main_output(arguments)
+                        self.assertEqual(code, 2)
+                        body = json.loads(out)
+                        self.assertEqual(sorted(body), ["error", "ok", "tool_version"])
+                        self.assertEqual((body["tool_version"], body["ok"]), (V.__version__, False))
+                        self.assertEqual(sorted(body["error"]), ["kind", "message"])
+                        self.assertEqual(body["error"]["kind"], kind)
+                        self.assertIn(text, body["error"]["message"])
+                        self.assertTrue(err, "标准错误里应有说明错误的文字")
+            finally:
+                V.validate_target = original
+
+    def test_json_option_is_recognized_the_way_argparse_recognizes_it(self):
+        """--json 写成 argparse 认得的写法时，用法错误的标准输出也是 JSON 对象：缩写（例如 --js）和 --json=1。"""
+        cases = [
+            (["--js", "--bogus"], "--bogus"),
+            (["--bogus", "--jso"], "--bogus"),
+            (["--repo", ".", "--j", "x"], "不能同时给出"),
+            (["--json=1", str(ROOT)], "--json"),  # --json 不带值，argparse 不接受给它赋值，按用法错误报告
+            (["--r", "--json"], "--repo"),  # --r 有歧义，argparse 先报它；后面的 --json 照样算
+        ]
+        for arguments, text in cases:
+            with self.subTest(args=arguments):
+                code, out, err = main_output(arguments)
+                self.assertEqual(code, 2)
+                body = json.loads(out)
+                self.assertEqual(sorted(body), ["error", "ok", "tool_version"])
+                self.assertEqual((body["ok"], body["error"]["kind"]), (False, "usage"))
+                self.assertIn(text, body["error"]["message"])
+                self.assertTrue(err, "标准错误里应有说明错误的文字")
+        # 正常运行时缩写本来就输出 JSON
+        code, out, err = main_output(["--js", str(EXAMPLE / "package.json")])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out)["ok"], True)
+        # “--”之后都是路径，不算要求输出 JSON
+        code, out, err = main_output(["--repo", ".", "--", "--json"])
+        self.assertEqual((code, out), (2, ""))
+        # 在真实的进程里也一样
+        tool = str(ROOT / "tools" / "validate")
+        for arguments in (["--js", "--bogus"], ["--json=1"]):
+            with self.subTest(process_args=arguments):
+                proc = subprocess.run([sys.executable, tool] + arguments, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(json.loads(proc.stdout)["error"]["kind"], "usage")
+                self.assertIn("error:", proc.stderr)
+
+    def test_which_spellings_count_as_the_json_option(self):
+        """命令行里有没有 --json，按 argparse 识别选项的规则判断（tools/validate 的 _requests_json）。"""
+        parser = V.build_parser()
+        for arguments in (["--json"], ["--j"], ["--js"], ["--jso"], ["--json=1"], ["--repo", ".", "--jso=1"], ["x", "--json", "--bogus"], ["--r", "--json"]):
+            with self.subTest(args=arguments):
+                self.assertTrue(V._requests_json(parser, arguments))
+        for arguments in ([], ["--"], ["--repo", "."], ["--bogus"], ["--r"], ["--", "--json"], ["--repo=--json"], ["--jsonx"], ["-json"], ["runtimes", "--json.json"]):
+            with self.subTest(args=arguments):
+                self.assertFalse(V._requests_json(parser, arguments))
+
+        # 没有 _parse_optional 这个方法时，退回只认完整的 --json
+        class WithoutParseOptional:
+            def __getattr__(self, name):
+                raise AttributeError(name)
+
+        self.assertFalse(V._requests_json(WithoutParseOptional(), ["--js"]))
+        self.assertTrue(V._requests_json(WithoutParseOptional(), ["--js", "--json"]))
+
+    def test_exit_code_2_is_what_the_process_returns(self):
+        """在真实的进程里，用法错误时进程的退出码是 2，--json 的输出能解析；--help 和 --version 仍然以 0 退出。"""
+        tool = str(ROOT / "tools" / "validate")
+        proc = subprocess.run([sys.executable, tool, "--json", "--bogus"], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(json.loads(proc.stdout)["error"]["kind"], "usage")
+        self.assertIn("error:", proc.stderr)
+        proc = subprocess.run([sys.executable, tool, "--bogus"], capture_output=True, text=True)
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        for flag in ("--help", "--version"):
+            with self.subTest(flag=flag):
+                proc = subprocess.run([sys.executable, tool, flag], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("validate", proc.stdout)
 
     def test_output_survives_non_utf8_terminal(self):
         """输出环境编码不了中文时，用替换字符代替，报告照常输出。"""
@@ -1221,8 +1420,9 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("## [%s]" % V.__version__, changelog)
 
     def test_changelog_counts_match(self):
-        # CHANGELOG 当前版本的条目里写的测试数和样例数与实际一致。版本发布之后新增的测试和样例记在 Unreleased 一节里，
-        # 已发布条目里的数字不再修改，所以 Unreleased 里有改动时不检查。判断不看 git 标签：持续集成是浅克隆，取不到标签。
+        # CHANGELOG 当前版本的条目里写了测试数和样例数时，写的数量与实际一致。数量是可选的：修正版本的条目不列数量，
+        # 没有写时不约束。版本发布之后新增的测试和样例记在 Unreleased 一节里，已发布条目里的数字不再修改，所以 Unreleased 里
+        # 有改动时不检查。判断不看 git 标签：持续集成是浅克隆，取不到标签。
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         if not unreleased_is_empty(changelog):
             return
@@ -1230,7 +1430,8 @@ class TestCommandLine(unittest.TestCase):
         counts = re.search(
             r"(\d+) 个测试；(\d+) 个合法的单个文件、(\d+) 个不合法的单个文件样例、(\d+) 个小仓库样例", entry
         )
-        self.assertIsNotNone(counts, "CHANGELOG 的 %s 条目里没有写测试数和样例数" % V.__version__)
+        if counts is None:  # 条目里没有写数量
+            return
         actual = (
             unittest.TestLoader().loadTestsFromModule(sys.modules[__name__]).countTestCases(),
             len(list((FIXTURES / "files" / "valid").glob("*.json"))),

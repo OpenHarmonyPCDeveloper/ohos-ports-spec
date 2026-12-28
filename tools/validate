@@ -13,7 +13,7 @@
     tools/validate path/to/port.json                     单个文件
     tools/validate --repo . --json                       机器可读的输出
 
-退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误或工具自身出错。
+退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误、规范文件自身有问题或工具自身出错。
 --json 输出里的 ok 与退出码同口径。
 """
 from __future__ import annotations
@@ -28,10 +28,10 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, NoReturn, Optional, Sequence, Set, Tuple
 from urllib.parse import unquote
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 TOOL_DIR = Path(__file__).resolve().parent
 SPEC_ROOT = TOOL_DIR.parent
@@ -2213,13 +2213,44 @@ def report_to_json(report: Report, strict: bool = False) -> Dict[str, Any]:
 # --------------------------------------------------------------------------
 # 入口
 # --------------------------------------------------------------------------
+class UsageError(Exception):
+    """用法错误。由 main() 统一处理：打印用法并以退出码 2 结束；命令行里有 --json 时，标准输出写一个 JSON 对象。"""
+
+    def __init__(self, message: str, usage: str):
+        super().__init__(message)
+        self.usage = usage
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    """用法错误时不直接退出，而是抛出 UsageError，交给 main() 决定怎样输出。"""
+
+    def error(self, message: str) -> NoReturn:
+        raise UsageError(message, self.format_usage())
+
+
+def tool_error_to_json(kind: str, message: str) -> Dict[str, Any]:
+    """以退出码 2 结束时 --json 的输出：没有检查结果，只有 ok 和错误的说明。
+
+    kind 是三种之一：usage 用法错误；spec 规范文件（Schema、分类词表）自身有问题，工具无法继续；tool 工具自身出错。
+    """
+    return {"tool_version": __version__, "ok": False, "error": {"kind": kind, "message": message}}
+
+
+def _print_tool_error(kind: str, message: str) -> None:
+    """把 tool_error_to_json 的结果写到标准输出。标准输出已经写不进去时不再尝试：原因已经写到了标准错误。"""
+    try:
+        print(json.dumps(tool_error_to_json(kind, message), ensure_ascii=False, indent=2))
+    except OSError:
+        pass
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="validate",
         description="ohos-ports-spec 的校验工具：按 Schema 校验元数据文件，并做交叉检查。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误或工具自身出错。\n"
+            "退出码：0 没有错误；1 有错误（加了 --strict 时，有警告也算）；2 用法错误、规范文件自身有问题或工具自身出错。\n"
             "--json 输出里的 ok 与退出码同口径。\n"
             "没有给路径时校验当前目录。"
         ),
@@ -2264,23 +2295,62 @@ def _tolerant_output(stream: Any) -> None:
         pass  # 流已经关闭，或者不能重新设置
 
 
+def _requests_json(parser: argparse.ArgumentParser, arguments: Sequence[str]) -> bool:
+    """命令行里有没有要求输出 JSON。
+
+    用法错误时参数可能还没有解析完（例如 --json 写在出错的参数后面），所以不看解析结果，而是逐个看命令行里的选项。
+    是否算 --json 按 argparse 识别选项的规则判断，交给它解析单个选项的方法 _parse_optional：完整的 --json 和它的
+    缩写（例如 --js）都算；--json=… 也算，写它的人要的是 JSON（--json 本身不带值，argparse 会把它作为用法错误报告）。
+    “--”之后都是位置参数，不看。"""
+    parse_optional = getattr(parser, "_parse_optional", None)
+    if parse_optional is None:  # 这个内部方法不存在时，退回只认完整的 --json
+        return "--json" in arguments
+    for token in arguments:
+        token = str(token)
+        if token == "--":
+            break
+        if len(token) < 2 or not token.startswith("-"):
+            continue
+        try:
+            resolved = parse_optional(token)
+        except argparse.ArgumentError:  # 有歧义的缩写，例如 --r：正式解析时会把它作为用法错误报告
+            continue
+        # 新版 Python 的 _parse_optional 返回“若干个 (action, 选项写法, 分隔符, 值)”的列表，有歧义时不止一个；
+        # 早期的 3.12、3.13 返回单个 (action, 选项写法, 值)，有歧义时抛 ArgumentError。这里统一成列表，
+        # 只认恰好对应 --json 的那一种。
+        matches = [resolved] if isinstance(resolved, tuple) else list(resolved or [])
+        if len(matches) == 1 and getattr(matches[0][0], "dest", None) == "json":
+            return True
+    return False
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.repo and args.paths:
-        parser.error("--repo 和路径不能同时给出")
-    if args.strict and args.lenient:
-        parser.error("--strict 和 --lenient 不能同时使用")
+    json_requested = _requests_json(parser, arguments)
     _tolerant_output(sys.stdout)
     _tolerant_output(sys.stderr)
     try:
+        args = parser.parse_args(arguments)
+        if args.repo and args.paths:
+            parser.error("--repo 和路径不能同时给出")
+        if args.strict and args.lenient:
+            parser.error("--strict 和 --lenient 不能同时使用")
         report, code = run(args)
         if args.json:
             print(json.dumps(report_to_json(report, args.strict), ensure_ascii=False, indent=2))
         else:
             print(format_report(report))
+    except UsageError as e:
+        sys.stderr.write(e.usage)
+        sys.stderr.write("%s: error: %s\n" % (parser.prog, e))
+        if json_requested:
+            _print_tool_error("usage", str(e))
+        return EXIT_USAGE
     except SpecError as e:
         print("错误：%s" % e, file=sys.stderr)
+        if json_requested:
+            _print_tool_error("spec", str(e))
         return EXIT_USAGE
     except Exception as e:  # 工具自身的缺陷或运行环境的问题，不是被校验文件的问题
         print(
@@ -2289,6 +2359,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             % (type(e).__name__, e, ISSUES_URL),
             file=sys.stderr,
         )
+        if json_requested:
+            _print_tool_error("tool", "%s: %s" % (type(e).__name__, e))
         return EXIT_USAGE
     return code
 
