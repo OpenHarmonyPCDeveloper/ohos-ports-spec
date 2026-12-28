@@ -190,7 +190,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "上游的分类器。Python 是 PyPI 的 trove classifiers，自动分类规则会用到。可以为空数组。"
+          "description": "上游的分类器，每一项是一个分类器。自动分类的依据之一，作用同 keywords。可以为空数组。"
         },
         "keywords": {
           "type": "array",

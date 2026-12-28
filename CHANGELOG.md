@@ -6,7 +6,9 @@
 
 ## [Unreleased]
 
-无。
+### Fixed
+
+- **`upstream.classifiers` 的说明是生态中立的写法**：Schema 里这个字段的说明、`docs/字段说明.md` 里对应的表格行和 `docs/分类词表.md` 信号表里 `classifiers` 这一行不再有只适用于 Python 的写法；PyPI 的写法在 `docs/分类词表.md` 的“Python 生态的写法”一节。字段的格式和校验工具的行为都没有变化。
 
 ## [0.3.0] - 2026-12-28
 
