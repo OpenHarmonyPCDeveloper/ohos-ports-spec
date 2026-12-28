@@ -1490,6 +1490,117 @@ class TestGeneratedFieldDocs(unittest.TestCase):
             self.assertTrue(all(row[3] for row in rows if not row[0].endswith("[]")), "有字段的说明是空的：%s" % [row[0] for row in rows if not row[3]])
 
 
+class TestGeneratedFiles(unittest.TestCase):
+    """taxonomy.json 和 tools/fixtures/files/、repo/ 由 tools/gen-taxonomy 和 tools/gen-fixtures 生成，
+    必须与生成结果逐字节一致（连同可执行位）。"""
+
+    @staticmethod
+    def _tool(name):
+        return _load_module("ohos_ports_spec_" + name.replace("-", "_"), ROOT / "tools" / name)
+
+    def test_taxonomy_is_up_to_date(self):
+        gen = self._tool("gen-taxonomy")
+        self.assertEqual(
+            (ROOT / "taxonomy.json").read_bytes(),
+            gen.render().encode("utf-8"),
+            "taxonomy.json 与 tools/gen-taxonomy 的生成结果不一致，运行 python3 tools/gen-taxonomy 重新生成",
+        )
+        self.assertEqual(gen.main(["--check"]), 0)
+
+    def test_taxonomy_check_notices_a_difference(self):
+        gen = self._tool("gen-taxonomy")
+        original = (ROOT / "taxonomy.json").read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "taxonomy.json"
+            path.write_bytes(original + b"\n")  # 只多一个换行符也算不同
+            self.assertFalse(gen.check(path))
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(gen.main(["--check", "--output", str(path)]), 1)
+            path.write_bytes(original)
+            self.assertTrue(gen.check(path))
+
+    def test_fixtures_are_up_to_date(self):
+        gen = self._tool("gen-fixtures")
+        self.assertEqual(
+            gen.differences(FIXTURES, EXAMPLE),
+            [],
+            "tools/fixtures 下的样例与 tools/gen-fixtures 的生成结果不一致，运行 python3 tools/gen-fixtures 重新生成",
+        )
+        self.assertEqual(gen.main(["--check"]), 0)
+
+    def test_fixture_check_names_every_differing_file(self):
+        # 多出的、缺少的、内容不同的、可执行位不同的文件都要指出来，路径相对 tools/fixtures/
+        gen = self._tool("gen-fixtures")
+        with tempfile.TemporaryDirectory() as tmp:
+            copied = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES, copied)
+            (copied / "files" / "valid" / "extra.json").write_text("{}\n", encoding="utf-8")
+            (copied / "repo" / "ok" / "expect.json").write_text("{}\n", encoding="utf-8")
+            (copied / "repo" / "ok" / "repo" / "builders" / "runtimes.json").unlink()
+            script = copied / "repo" / "ok" / "repo" / "packages" / "m" / "moonkite-fib" / "1.2.0" / "tests" / "run_tests.sh"
+            self.assertTrue(script.stat().st_mode & 0o111)
+            script.chmod(script.stat().st_mode & ~0o111)
+            found = gen.differences(copied, EXAMPLE)
+        self.assertEqual(
+            found,
+            [
+                "files/valid/extra.json：仓库里多出这个文件，生成结果里没有它",
+                "repo/ok/expect.json：内容不同",
+                "repo/ok/repo/builders/runtimes.json：仓库里缺少这个文件",
+                "repo/ok/repo/packages/m/moonkite-fib/1.2.0/tests/run_tests.sh：可执行位不同",
+            ],
+        )
+
+    def test_regenerate_replaces_only_the_generated_directories(self):
+        # 重新生成时只删除 files/ 和 repo/：手写的 README.md 和别的文件不动，这两个目录里多出来的文件被清掉
+        gen = self._tool("gen-fixtures")
+        with tempfile.TemporaryDirectory() as tmp:
+            copied = Path(tmp) / "fixtures"
+            shutil.copytree(FIXTURES, copied)
+            readme = (copied / "README.md").read_bytes()
+            (copied / "files" / "stale.txt").write_text("stale\n", encoding="utf-8")
+            (copied / "keep.txt").write_text("keep\n", encoding="utf-8")
+            count = gen.regenerate(copied, EXAMPLE)
+            self.assertEqual((copied / "README.md").read_bytes(), readme)
+            self.assertTrue((copied / "keep.txt").is_file())
+            self.assertFalse((copied / "files" / "stale.txt").exists())
+            self.assertEqual(count, sum(1 for part in gen.PARTS for p in (FIXTURES / part).rglob("*") if p.is_file()))
+            self.assertEqual(gen.differences(copied, EXAMPLE), [])
+
+    def test_failed_generation_leaves_the_fixtures_untouched(self):
+        # 生成过程出错（例如改用例时写错了字段）时，仓库里现有的样例不能被改动：先在临时目录里生成，成功之后才替换。
+        # 在最后一个阶段出错也一样：这时 files/ 已经生成好了，仓库里的 files/、repo/ 仍然都不动
+        gen = self._tool("gen-fixtures")
+
+        def snapshot(root):
+            return {p.relative_to(root).as_posix(): (p.read_bytes(), bool(p.stat().st_mode & 0o111)) for p in root.rglob("*") if p.is_file()}
+
+        def broken(fix, base):
+            raise KeyError("no-such-field")
+
+        for stage in ("invalid_cases", "repo_cases"):
+            with self.subTest(failing=stage):
+                with tempfile.TemporaryDirectory() as tmp:
+                    copied = Path(tmp) / "fixtures"
+                    shutil.copytree(FIXTURES, copied)
+                    before = snapshot(copied)
+                    working = getattr(gen, stage)
+                    setattr(gen, stage, broken)
+                    gen.FIXTURES = copied
+                    out, err = io.StringIO(), io.StringIO()
+                    try:
+                        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                            code = gen.main([])
+                    finally:
+                        setattr(gen, stage, working)
+                    self.assertEqual(snapshot(copied), before)
+                    self.assertEqual((code, out.getvalue()), (1, ""))
+                    self.assertIn("KeyError: 'no-such-field'", err.getvalue())  # 回溯指明出错的位置
+                    self.assertIn("没有改动", err.getvalue())
+                    # 排除原因之后照常生成
+                    self.assertEqual(gen.differences(copied, EXAMPLE), [])
+
+
 class TestRepoJsonConvention(unittest.TestCase):
     """仓库里的 JSON 文件都遵守通用约定：UTF-8、两个空格缩进、文件末尾一个换行、没有重复键。"""
 

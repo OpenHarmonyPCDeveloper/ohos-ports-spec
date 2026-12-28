@@ -27,17 +27,20 @@
 ```sh
 python3 -m unittest discover -s tools/tests                # 运行全部测试
 python3 tools/gen-field-docs --check docs/字段说明.md      # 检查字段说明是否与 Schema 一致
+python3 tools/gen-taxonomy --check                         # 检查分类词表是否与生成结果一致
+python3 tools/gen-fixtures --check                         # 检查测试样例是否与生成结果一致
 python3 tools/validate examples/packages/m/moonkite-fib \
     --runtimes tools/fixtures/repo/ok/repo/builders/runtimes.json --strict    # 校验示例包
 ```
 
-[持续集成](.github/workflows/ci.yml)在每次推送和 Pull Request 时运行同样的检查。其中“与参照实现核对”的测试（`TestReferenceAgreement`）用第三方的 `jsonschema` 库核对本仓库自带的 Schema 校验实现，没有安装这个库时整个测试类自动跳过，不是依赖。
+[持续集成](.github/workflows/ci.yml)在每次推送和 Pull Request 时运行同样的检查。其中“与参照实现核对”的测试（`TestReferenceAgreement`）用第三方的 `jsonschema` 库核对本仓库自带的 Schema 校验实现，没有安装这个库时整个测试类自动跳过，不是依赖。测试还会检查字段说明、`taxonomy.json` 和测试样例是否与生成结果逐字节一致，生成的文件见 [README](README.md#生成的文件)。
 
 ## 修改规范时的约定
 
 - 字段的含义只写在 Schema 的 `description` 里，字段说明文档由工具生成。改了 `schema/` 下的任何文件或 `taxonomy.json`，运行 `python3 tools/gen-field-docs --output docs/字段说明.md` 重新生成，不要手工修改 `docs/字段说明.md`。
+- `taxonomy.json` 由 `tools/gen-taxonomy` 生成，不要手工修改。改分类词表是改这个工具里的数据，然后运行 `python3 tools/gen-taxonomy` 重新生成，步骤和注意事项见[分类词表](docs/分类词表.md#修改词表)。
 - 兼容性：“大版本”指仓库标签的主版本号，v0.x 阶段同样遵守这套规则。同一个大版本内只增加字段，不删除、不改名。删除或改名一个字段时，相关文件的 `schema_version` 加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。`--lenient` 让旧标签的校验工具忽略它不认识的新增字段；字段改名或删除使 `schema_version` 加 1 之后，要用新标签的校验工具检查按新写法写的文件。改动分类词表的取值或规则、且会让已有包的分类结果发生变化时，`taxonomy_version` 加 1。详见 [README](README.md#版本)。
 - 版本号：兼容的新增让次版本号加 1，不兼容的改动让主版本号加 1，修正问题让修订号加 1。每个版本的改动记在 [CHANGELOG.md](CHANGELOG.md)。
 - 目录规范和流程规则是所有生态共用的。新增或命名共用的概念（状态名、目录、文件种类、通用字段、`when` 变量）时，名称要对每个生态都成立；某个生态特有的写法只放在 `schema/ecosystems/` 下，增加生态的方法见 [`schema/ecosystems/README.md`](schema/ecosystems/README.md)。
-- 改了校验规则，要相应地在 `tools/fixtures/` 里增加或修改样例，写法见[那里的说明](tools/fixtures/README.md)。
+- 改了校验规则，要相应地增加或修改测试样例。样例由 `tools/gen-fixtures` 生成，不要手工改样例文件：在工具里改用例的定义，然后运行 `python3 tools/gen-fixtures` 整体重新生成。写法见[那里的说明](tools/fixtures/README.md)。
 - 示例包自身的名称、地址和哈希是虚构的；依赖项和分类词表的示例包可以引用真实软件的名称。新增示例时，示例包不要使用真实软件的名称和地址，地址用 `example.invalid`。

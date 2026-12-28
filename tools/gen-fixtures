@@ -1,0 +1,1547 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""生成校验工具的测试样例：tools/fixtures/files/ 和 tools/fixtures/repo/。
+
+样例的说明见 tools/fixtures/README.md。单个文件的样例以 examples/packages/m/moonkite-fib 为基础，
+小仓库的样例在 repo/ok/repo 的基础上改动。用法：
+    tools/gen-fixtures              重新生成这两个目录：先在临时目录里生成，成功后再替换（README.md 是手写的，不动）
+    tools/gen-fixtures --check      在临时目录里重新生成，与仓库里的样例逐字节比较，不修改仓库；
+                                   不一致时退出码为 1；生成出错时同样以退出码 1 结束，仓库里的样例不变
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import shutil
+import stat
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Dict, List, Optional, Sequence, Tuple
+
+TOOL_DIR = Path(__file__).resolve().parent
+SPEC_ROOT = TOOL_DIR.parent
+FIXTURES = SPEC_ROOT / "tools" / "fixtures"
+EXAMPLE = SPEC_ROOT / "examples" / "packages" / "m" / "moonkite-fib"
+PARTS = ("files", "repo")
+
+
+def h(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    """文件内容的 sha256。"""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def dump(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+
+
+def write(path: Path, text: str, executable: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    if executable:
+        path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def wjson(path: Path, obj) -> None:
+    write(path, dump(obj))
+
+
+def load(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def record_id(kind: str, identity) -> str:
+    """与 docs/流程规则.md 的拼接规则相同：记录种类和 identity 的四项，按顺序用换行符拼接后取 sha256。"""
+    values = [kind] + [str(identity.get(k, "")) for k in ("ecosystem", "name", "version", "runtime")]
+    return h("\n".join(values))
+
+
+def record_id_without_kind(identity) -> str:
+    """只按 identity 的四项计算、不含记录种类的算法，用来确认这样的编号会被拒绝。"""
+    return h("\n".join(str(identity.get(k, "")) for k in ("ecosystem", "name", "version", "runtime")))
+
+
+def fix_record_ids(doc: dict) -> dict:
+    """改了 identity 之后重算 record_id，让样例只暴露想测的那一个问题。"""
+    if doc.get("kind") in ("build-record", "verify-record"):
+        doc["record_id"] = record_id(doc["kind"], doc["identity"])
+    return doc
+
+
+def base_documents(example: Path) -> SimpleNamespace:
+    """基础文档：从示例包读出 package.json、port.json、compat.json，再由此得到各个样例都要用到的文档。"""
+    package = load(example / "package.json")
+    port_full = load(example / "1.2.0" / "port.json")
+    compat_full = load(example / "1.1.0" / "compat.json")
+    PATCH_1 = file_sha256(example / "1.2.0" / "patches" / "0001-detect-ohos-platform.patch")
+    PATCH_2 = file_sha256(example / "1.2.0" / "patches" / "0002-bound-cache-on-312.patch")
+    WHEEL_110_SHA = compat_full["source"]["artifacts"][0]["sha256"]
+    WHEEL_120_SHA = h("moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl")
+    COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+    port_simple = copy.deepcopy(port_full)
+    port_simple["patches"] = []
+    port_simple["test"]["known_failures"] = []
+    port_simple["ecosystem"]["env_overrides"] = []
+    # 单文件样例旁边的目录不存在，所以不引用测试脚本
+    port_simple["test"]["commands"] = ["python -m pytest tests -q"]
+    port_simple["test"].pop("script", None)
+
+    compat_simple = copy.deepcopy(compat_full)
+    compat_simple["test"]["commands"] = ["python -m pytest tests -q"]
+
+    RUNTIME_VERSIONS = {
+        "python-3.12": "3.12.15",
+        "python-3.13": "3.13.11",
+        "python-3.14": "3.14.2",
+        "python-3.15": "3.15.0",
+    }
+    runtimes = {
+        "schema_version": 1,
+        "kind": "runtimes",
+        "ecosystem": "python",
+        "default": list(RUNTIME_VERSIONS),
+        "runtimes": {
+            key: {
+                "name": "python",
+                "version": version,
+                "abi_generation": 1,
+                "api_level": 26,
+                "arch": "aarch64",
+                "artifact": {
+                    "url": "https://example.invalid/runtimes/python-%s-ohos-aarch64.tar.zst" % version,
+                    "sha256": h("python-%s-ohos-aarch64.tar.zst" % version),
+                },
+                "abi_tag": "cp%s" % version.replace(".", "")[:3],
+                "kernel": "1.13.0",
+                "linkage": "shared-lib",
+                "bundled_libs": ["libffi", "libssl", "zlib"],
+            }
+            for key, version in RUNTIME_VERSIONS.items()
+        },
+    }
+
+    build_record = {
+        "schema_version": 1,
+        "kind": "build-record",
+        "record_id": "",
+        "identity": {
+            "ecosystem": "python",
+            "name": "moonkite-fib",
+            "version": "1.2.0",
+            "runtime": "python-3.12",
+        },
+        "runtime": {
+            "key": "python-3.12",
+            "name": "python",
+            "version": "3.12.15",
+            "abi_tag": "cp312",
+            "abi_generation": 1,
+            "kernel": "1.13.0",
+            "api_level": 26,
+            "arch": "aarch64",
+            "artifact_sha256": runtimes["runtimes"]["python-3.12"]["artifact"]["sha256"],
+        },
+        "artifact": {
+            "filename": "moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl",
+            "sha256": WHEEL_120_SHA,
+            "size": 20480,
+            "url": "https://example.invalid/pypi/moonkite-fib/moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl",
+            "published_at": "2026-12-26T01:02:03Z",
+            "signature": None,
+        },
+        "patches_applied": [
+            {"file": "patches/0001-detect-ohos-platform.patch", "sha256": PATCH_1},
+            {"file": "patches/0002-bound-cache-on-312.patch", "sha256": PATCH_2},
+        ],
+        "patches_skipped": [],
+        "provenance": {
+            "repo": "example-owner/example-pypi-ports",
+            "commit": COMMIT,
+            "path": "packages/m/moonkite-fib/1.2.0/port.json",
+            "port_sha256": h(dump(port_full)),
+            "source": copy.deepcopy(port_full["source"]),
+            "toolchain": [
+                {"name": "clang", "version": "15.0.4"},
+                {"name": "setuptools", "version": "69.5.1"},
+            ],
+            "dependencies": [
+                {"name": "wheel", "version": "0.43.0"},
+            ],
+            "builder_version": "0.3.0",
+            "build_parameters": {"jobs": "4", "profile": "release"},
+            "workflow_run": {
+                "run_id": "1234567890",
+                "run_attempt": 1,
+                "url": "https://example.invalid/actions/runs/1234567890",
+            },
+            "started_at": "2026-12-26T01:00:00Z",
+            "finished_at": "2026-12-26T01:02:03Z",
+        },
+        "result": {
+            "build": "success",
+            "test": {
+                "verdict": "pass",
+                "passed": 12,
+                "failed": 0,
+                "errors": 0,
+                "skipped": 0,
+                "duration_sec": 4.5,
+                "log_url": "https://example.invalid/logs/abc123",
+                "known_failures_hit": [],
+            },
+            "failure": None,
+        },
+        "metadata_snapshot": {
+            "category": package["category"],
+            "topics": package["topics"],
+            "taxonomy_version": package["taxonomy_version"],
+            "license": package["upstream"]["license"],
+            "summary": package["upstream"]["summary"],
+            "ecosystem": copy.deepcopy(port_full["ecosystem"]),
+        },
+        "audit": {
+            "platform_tag_ok": True,
+            "needed_libs": ["libc.so", "libm.so"],
+            "search_path_ok": True,
+        },
+    }
+    fix_record_ids(build_record)
+
+    build_record_failed = copy.deepcopy(build_record)
+    build_record_failed["identity"]["runtime"] = "python-3.15"
+    build_record_failed["runtime"] = {
+        "key": "python-3.15",
+        "name": "python",
+        "version": "3.15.0",
+        "abi_tag": "cp315",
+        "abi_generation": 1,
+        "kernel": "1.13.0",
+        "api_level": 26,
+        "arch": "aarch64",
+        "artifact_sha256": runtimes["runtimes"]["python-3.15"]["artifact"]["sha256"],
+    }
+    build_record_failed["artifact"] = None
+    build_record_failed["patches_applied"] = build_record_failed["patches_applied"][:1]
+    build_record_failed["patches_skipped"] = [
+        {"file": "patches/0002-bound-cache-on-312.patch", "reason": "when 条件不成立：runtime_version < \"3.13\""}
+    ]
+    build_record_failed["provenance"]["finished_at"] = "2026-12-26T01:00:40Z"
+    build_record_failed["result"] = {
+        "build": "failed",
+        "test": {
+            "verdict": "not_run",
+            "passed": 0,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "duration_sec": 0,
+            "log_url": None,
+            "known_failures_hit": [],
+        },
+        "failure": {
+            "stage": "build",
+            "code": "compiler-error",
+            "message": "C 扩展在 3.15 的头文件下编译失败（虚构的示例）。",
+            "log_url": "https://example.invalid/logs/abc124",
+        },
+    }
+    build_record_failed["audit"] = None
+    fix_record_ids(build_record_failed)
+
+    # 同一个版本重新构建、重新发布：版本号、文件名和 record_id 都不变，sha256 和发布时间更新
+    build_record_republished = copy.deepcopy(build_record)
+    build_record_republished["artifact"]["sha256"] = h("moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl (rebuild)")
+    build_record_republished["artifact"]["published_at"] = "2026-12-27T01:02:03Z"
+    build_record_republished["provenance"]["workflow_run"]["run_id"] = "1234567895"
+    build_record_republished["provenance"]["workflow_run"]["url"] = "https://example.invalid/actions/runs/1234567895"
+    build_record_republished["provenance"]["started_at"] = "2026-12-27T01:00:00Z"
+    build_record_republished["provenance"]["finished_at"] = "2026-12-27T01:02:03Z"
+    fix_record_ids(build_record_republished)
+
+    verify_record = {
+        "schema_version": 1,
+        "kind": "verify-record",
+        "record_id": "",
+        "identity": {
+            "ecosystem": "python",
+            "name": "moonkite-fib",
+            "version": "1.1.0",
+            "runtime": "python-3.12",
+        },
+        "runtime": {
+            "key": "python-3.12",
+            "name": "python",
+            "version": "3.12.15",
+            "abi_tag": "cp312",
+            "abi_generation": 1,
+            "kernel": "1.13.0",
+            "api_level": 26,
+            "arch": "aarch64",
+            "artifact_sha256": runtimes["runtimes"]["python-3.12"]["artifact"]["sha256"],
+        },
+        "installed": [
+            {
+                "filename": "moonkite_fib-1.1.0-py3-none-any.whl",
+                "sha256": WHEEL_110_SHA,
+                "source": "official",
+                "built_from_source": False,
+            }
+        ],
+        "test": {
+            "verdict": "pass",
+            "passed": 5,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "duration_sec": 2.0,
+            "log_url": "https://example.invalid/logs/def456",
+            "known_failures_hit": [],
+        },
+        "provenance": {
+            "repo": "example-owner/example-pypi-ports",
+            "commit": COMMIT,
+            "path": "packages/m/moonkite-fib/1.1.0/compat.json",
+            "compat_sha256": h(dump(compat_full)),
+            "runner": "ohos-pc-runner-1",
+            "workflow_run": {
+                "run_id": "1234567891",
+                "run_attempt": 2,
+                "url": "https://example.invalid/actions/runs/1234567891",
+            },
+            "started_at": "2026-12-26T02:00:00Z",
+            "finished_at": "2026-12-26T02:00:10Z",
+        },
+        "result": {
+            "verdict": "pass",
+            "log_url": "https://example.invalid/logs/def456",
+            "failure": None,
+        },
+    }
+    fix_record_ids(verify_record)
+    return SimpleNamespace(
+        example=example,
+        package=package,
+        port_full=port_full,
+        compat_full=compat_full,
+        PATCH_2=PATCH_2,
+        COMMIT=COMMIT,
+        port_simple=port_simple,
+        compat_simple=compat_simple,
+        runtimes=runtimes,
+        build_record=build_record,
+        build_record_failed=build_record_failed,
+        build_record_republished=build_record_republished,
+        verify_record=verify_record,
+    )
+
+
+def valid_files(fix: Path, base: SimpleNamespace) -> None:
+    """tools/fixtures/files/valid：能通过校验、而且没有任何警告的文件。"""
+    package, port_simple, compat_simple = base.package, base.port_simple, base.compat_simple
+    build_record, build_record_failed = base.build_record, base.build_record_failed
+    build_record_republished, verify_record, runtimes = base.build_record_republished, base.verify_record, base.runtimes
+    COMMIT = base.COMMIT
+    valid = fix / "files" / "valid"
+    wjson(valid / "package.json", package)
+    wjson(valid / "port.json", port_simple)
+    wjson(valid / "compat.json", compat_simple)
+    wjson(valid / "build-record.json", build_record)
+    wjson(valid / "build-record.republished.json", build_record_republished)
+    wjson(valid / "build-record.failed.json", build_record_failed)
+    wjson(valid / "verify-record.json", verify_record)
+    wjson(valid / "runtimes.json", runtimes)
+
+    port_git = copy.deepcopy(port_simple)
+    port_git["source"] = {
+        "type": "git",
+        "url": "https://example.invalid/git/moonkite-fib.git",
+        "commit": COMMIT,
+    }
+    port_git["requirements"]["host"] = ["zlib/1.2.13"]
+    wjson(valid / "port.git.json", port_git)
+
+    compat_sdist = copy.deepcopy(compat_simple)
+    compat_sdist["source"]["artifacts"] = [{"filename": "moonkite_fib-1.1.0.tar.gz", "sha256": h("moonkite_fib-1.1.0.tar.gz")}]
+    compat_sdist["ecosystem"]["install"] = "sdist"
+    wjson(valid / "compat.sdist.json", compat_sdist)
+
+    port_markers = copy.deepcopy(port_simple)
+    port_markers["test"]["requires"] = ["pytest>=7", "numpy>=1.21; python_version >= \"3.9\""]
+    port_markers["requirements"]["run"] = ["typing-extensions>=4.0; python_version < \"3.12\""]
+    wjson(valid / "port.markers.json", port_markers)
+
+    package_languages = copy.deepcopy(package)
+    package_languages["languages"] = ["typescript", "csharp", "objective-c", "plsql", "swift", "r", "mojo", "cobol", "verilog"]
+    package_languages["audience"] = ["Other Audience", "Telecommunications Industry"]
+    wjson(valid / "package.languages.json", package_languages)
+
+
+def invalid_cases(fix: Path, base: SimpleNamespace) -> None:
+    """tools/fixtures/files/invalid/<用例>/：每个用例一个目录，里面是 input.json（被校验的文件）和 expect.json（期望的结果）。"""
+    package, port_simple, compat_simple = base.package, base.port_simple, base.compat_simple
+    build_record, build_record_failed, verify_record, runtimes = (
+        base.build_record,
+        base.build_record_failed,
+        base.verify_record,
+        base.runtimes,
+    )
+    port_full, COMMIT = base.port_full, base.COMMIT
+    invalid = fix / "files" / "invalid"
+
+
+    def case(name: str, doc, errors=(), warnings=(), ok=None, text=None, layout=None):
+        """errors/warnings 里每项是 (code, path[, message_contains])。"""
+        d = invalid / name
+        d.mkdir(parents=True)
+        if text is None:
+            body = dump(doc) if layout is None else layout
+        else:
+            body = text
+        (d / "input.json").write_text(body, encoding="utf-8", newline="\n")
+        if ok is None:
+            ok = not errors
+        expect = {"ok": ok, "errors": [], "warnings": []}
+        for item in errors:
+            e = {"code": item[0], "path": item[1]}
+            if len(item) > 2:
+                e["message_contains"] = item[2]
+            expect["errors"].append(e)
+        for item in warnings:
+            w = {"code": item[0], "path": item[1]}
+            if len(item) > 2:
+                w["message_contains"] = item[2]
+            expect["warnings"].append(w)
+        wjson(d / "expect.json", expect)
+
+
+    def mut(base, fn, fix=True):
+        doc = copy.deepcopy(base)
+        fn(doc)
+        return fix_record_ids(doc) if fix else doc
+
+
+    # ---- port ----
+    def _add_patch(doc):
+        doc["patches"] = [copy.deepcopy(port_full["patches"][0])]
+
+
+    case(
+        "port-unknown-field",
+        mut(port_simple, lambda d: d.update(build_number=2)),
+        errors=[("schema/additionalProperties", "/build_number")],
+    )
+    case("port-unknown-revision", mut(port_simple, lambda d: d.update(revision=1)), errors=[("schema/additionalProperties", "/revision")])
+    case("port-unknown-work-state", mut(port_simple, lambda d: d.update(work_state="planned")), errors=[("schema/additionalProperties", "/work_state")])
+    case(
+        "port-bad-kind",
+        mut(port_simple, lambda d: d.update(kind="task")),
+        errors=[("kind/unknown", "")],
+    )
+    case(
+        "port-unknown-publish",
+        mut(port_simple, lambda d: d.update(publish={"enabled": True, "target": "pip-ohpcd"})),
+        errors=[("schema/additionalProperties", "/publish")],
+    )
+    case(
+        "port-blocker-missing-reason",
+        mut(port_simple, lambda d: d.update(blockers=[{"upstream_issue": None}])),
+        errors=[("schema/required", "/blockers/0", "reason")],
+    )
+    case(
+        "port-bad-requires-runtime",
+        mut(port_simple, lambda d: d.update(requires_runtime="3.9 或更高")),
+        errors=[("schema/pattern", "/requires_runtime")],
+    )
+    case(
+        "port-bad-platform-tag",
+        mut(port_simple, lambda d: d.update(platform_tag="ohos-aarch64")),
+        errors=[("schema/pattern", "/platform_tag")],
+    )
+    case(
+        "port-bad-retag-from",
+        mut(port_simple, lambda d: d.update(retag_from="Linux_AArch64")),
+        errors=[("schema/pattern", "/retag_from")],
+    )
+    case(
+        "port-empty-provides",
+        mut(port_simple, lambda d: d.update(provides=[])),
+        errors=[("schema/minItems", "/provides")],
+    )
+    case(
+        "port-bad-provides",
+        mut(port_simple, lambda d: d.update(provides=["moonkite-fib"])),
+        errors=[("schema/pattern", "/provides/0")],
+    )
+    case(
+        "port-old-python-field",
+        mut(port_simple, lambda d: d["ecosystem"].update(requires_python=">=3.9")),
+        errors=[("schema/additionalProperties", "/ecosystem/requires_python")],
+    )
+
+
+    def _mixed_source(d):
+        d["source"] = {"type": "sdist", "url": d["source"]["url"], "commit": COMMIT}
+
+
+    case("port-source-mixed", mut(port_simple, _mixed_source), errors=[("schema/oneOf", "/source")])
+    case(
+        "port-source-bad-hash",
+        mut(port_simple, lambda d: d["source"].update(sha256="ABCDEF")),
+        errors=[("schema/oneOf", "/source", "sha256")],
+    )
+
+
+    def _bad_patch_path(d):
+        _add_patch(d)
+        d["patches"][0]["file"] = "../evil.patch"
+
+
+    case("port-bad-patch-path", mut(port_simple, _bad_patch_path), errors=[("schema/pattern", "/patches/0/file")])
+
+
+    def _bad_when(d, expr):
+        _add_patch(d)
+        d["patches"][0]["when"] = expr
+
+
+    case("port-bad-when-syntax", mut(port_simple, lambda d: _bad_when(d, 'runtime_version < "3.13" and')), errors=[("when/syntax", "/patches/0/when")])
+    case("port-bad-when-variable", mut(port_simple, lambda d: _bad_when(d, 'runtime_verion < "3.13"')), errors=[("when/invalid", "/patches/0/when", "runtime_verion")])
+    case("port-bad-when-python-version", mut(port_simple, lambda d: _bad_when(d, 'python_version < "3.13"')), errors=[("when/invalid", "/patches/0/when", "python_version")])
+    case("port-bad-when-runtime-order", mut(port_simple, lambda d: _bad_when(d, 'runtime < "python-3.13"')), errors=[("when/invalid", "/patches/0/when", "runtime")])
+    case("port-bad-when-type", mut(port_simple, lambda d: _bad_when(d, 'arch < "aarch64"')), errors=[("when/invalid", "/patches/0/when", "arch")])
+    case("port-bad-when-int", mut(port_simple, lambda d: _bad_when(d, 'api_level == "26"')), errors=[("when/invalid", "/patches/0/when", "api_level")])
+    case("port-bad-when-paren", mut(port_simple, lambda d: _bad_when(d, '(runtime_version < "3.13"')), errors=[("when/syntax", "/patches/0/when")])
+    case(
+        "port-bad-host-requirement",
+        mut(port_simple, lambda d: d["requirements"].update(host=["zlib"])),
+        errors=[("schema/pattern", "/requirements/host/0")],
+    )
+    case(
+        "port-bad-build-requirement",
+        mut(port_simple, lambda d: d["requirements"].update(build=["=64"])),
+        errors=[("schema/pattern", "/requirements/build/0")],
+    )
+    case(
+        "port-nonnormalized-version",
+        mut(port_simple, lambda d: d.update(version="1.02")),
+        errors=[("schema/pattern", "/version", "python")],
+    )
+    case(
+        "port-nonnormalized-name",
+        mut(port_simple, lambda d: d.update(name="MoonKite_Fib")),
+        errors=[("schema/pattern", "/name", "python")],
+    )
+    case(
+        "port-custom-without-script",
+        mut(port_simple, lambda d: d["ecosystem"].update(backend="custom")),
+        errors=[("schema/required", "/ecosystem", "script")],
+    )
+    case(
+        "port-bad-script-path",
+        mut(port_simple, lambda d: d["ecosystem"].update(backend="custom", script="build.sh")),
+        errors=[("schema/pattern", "/ecosystem/script")],
+    )
+    case(
+        "port-bad-cross-file-path",
+        mut(port_simple, lambda d: d["ecosystem"].update(cross_file="cross.txt")),
+        errors=[("schema/pattern", "/ecosystem/cross_file")],
+    )
+    case("port-bad-abi", mut(port_simple, lambda d: d["ecosystem"].update(abi="cp312")), errors=[("schema/enum", "/ecosystem/abi")])
+    case(
+        "port-bad-forwarded",
+        mut(port_simple, lambda d: (_add_patch(d), d["patches"][0].update(forwarded="yes"))),
+        errors=[("schema/anyOf", "/patches/0/forwarded")],
+    )
+    case(
+        "port-empty-commands-without-script",
+        mut(port_simple, lambda d: d["test"].update(commands=[])),
+        errors=[("schema/required", "/test", "script")],
+    )
+    case(
+        "port-empty-matrix",
+        mut(port_simple, lambda d: d.update(matrix={"runtimes": []})),
+        errors=[("schema/minItems", "/matrix/runtimes")],
+    )
+    case(
+        "port-matrix-duplicate-runtime",
+        mut(port_simple, lambda d: d.update(matrix={"runtimes": ["python-3.12", "python-3.12"]})),
+        errors=[("schema/uniqueItems", "/matrix/runtimes")],
+    )
+    case(
+        "port-origin-unknown-not-migration",
+        mut(port_simple, lambda d: (_add_patch(d), d["patches"][0].update(origin="unknown"))),
+        errors=[("patch/unknown-origin", "/patches/0/origin")],
+    )
+    case(
+        "port-forwarded-unknown-not-migration",
+        mut(port_simple, lambda d: (_add_patch(d), d["patches"][0].update(forwarded="unknown"))),
+        errors=[("patch/unknown-forwarded", "/patches/0/forwarded")],
+    )
+    case(
+        "port-bad-config-setting-value",
+        mut(port_simple, lambda d: d["ecosystem"].update(config_settings={"--build-option": 8})),
+        errors=[("schema/anyOf", "/ecosystem/config_settings/--build-option")],
+    )
+
+    # ---- compat ----
+    case("compat-empty-provides", mut(compat_simple, lambda d: d.update(provides=[])), errors=[("schema/minItems", "/provides")])
+    case(
+        "compat-missing-provides",
+        mut(compat_simple, lambda d: d.pop("provides")),
+        errors=[("schema/required", "", "provides")],
+    )
+    case(
+        "compat-bad-provides",
+        mut(compat_simple, lambda d: d.update(provides=["moonkite-fib"])),
+        errors=[("schema/pattern", "/provides/0")],
+    )
+    case(
+        "compat-bad-requires-runtime",
+        mut(compat_simple, lambda d: d.update(requires_runtime=">=3.9, ")),
+        errors=[("schema/pattern", "/requires_runtime")],
+    )
+    case(
+        "compat-old-python-field",
+        mut(compat_simple, lambda d: d["ecosystem"].update(imports=["moonkite_fib"])),
+        errors=[("schema/additionalProperties", "/ecosystem/imports")],
+    )
+    case("compat-empty-artifacts", mut(compat_simple, lambda d: d["source"].update(artifacts=[])), errors=[("schema/minItems", "/source/artifacts")])
+    case(
+        "compat-install-mismatch",
+        mut(compat_simple, lambda d: d["ecosystem"].update(install="sdist")),
+        errors=[("compat/install-mismatch", "/source/artifacts/0/filename")],
+    )
+    case(
+        "compat-nonnormalized-name",
+        mut(compat_simple, lambda d: d.update(name="MoonKite.Fib")),
+        errors=[("schema/pattern", "/name")],
+    )
+    case(
+        "compat-bad-artifact-filename",
+        mut(compat_simple, lambda d: d["source"]["artifacts"][0].update(filename="../x.whl")),
+        errors=[("schema/pattern", "/source/artifacts/0/filename")],
+    )
+    case(
+        "compat-unknown-field",
+        mut(compat_simple, lambda d: d.update(patches=[])),
+        errors=[("schema/additionalProperties", "/patches")],
+    )
+
+    # ---- package ----
+    case("package-unknown-field", mut(package, lambda d: (d.update(note="x"), d.pop("notes"))), errors=[("schema/additionalProperties", "/note", "notes")])
+    case("package-empty-role", mut(package, lambda d: d.update(role=[])), errors=[("schema/minItems", "/role")])
+    case("package-empty-languages", mut(package, lambda d: d.update(languages=[])), errors=[("schema/minItems", "/languages")])
+    case("package-bad-category", mut(package, lambda d: d.update(category="ml")), errors=[("taxonomy/category", "/category")])
+    case("package-bad-topic", mut(package, lambda d: d.update(topics=["testing"])), errors=[("taxonomy/topic", "/topics/0")])
+    case("package-bad-facet", mut(package, lambda d: d.update(role=["kernel"])), errors=[("taxonomy/facet", "/role/0")])
+    case("package-audience-religion", mut(package, lambda d: d.update(audience=["Religion"])), errors=[("taxonomy/facet", "/audience/0")])
+    case("package-auto-unclassified", mut(package, lambda d: d.update(topics=["unclassified"])), errors=[("schema/not", "/topics/0")])
+    case("package-bad-audience", mut(package, lambda d: d.update(audience=["Kids"])), errors=[("taxonomy/facet", "/audience/0")])
+    case(
+        "package-manual-without-notes",
+        mut(package, lambda d: (d.update(category_source="manual"), d.pop("notes"))),
+        errors=[("schema/required", "", "notes")],
+    )
+    case("package-bad-schema-version", mut(package, lambda d: d.update(schema_version=2)), errors=[("schema/const", "/schema_version")])
+    case(
+        "package-bad-timestamp",
+        mut(package, lambda d: d["upstream"].update(harvested_at="2026-12-26T08:00:00+08:00")),
+        errors=[("schema/pattern", "/upstream/harvested_at")],
+    )
+    case(
+        "package-impossible-date",
+        mut(package, lambda d: d["upstream"].update(harvested_at="2026-02-30T00:00:00Z")),
+        errors=[("schema/format", "/upstream/harvested_at")],
+    )
+    case(
+        "package-null-source-repo",
+        mut(package, lambda d: d["upstream"].update(source_repo=None)),
+        errors=[("schema/type", "/upstream/source_repo")],
+    )
+    case(
+        "package-bad-source-repo",
+        mut(package, lambda d: d["upstream"].update(source_repo="example.invalid/git/moonkite-fib")),
+        errors=[("schema/pattern", "/upstream/source_repo")],
+    )
+    case(
+        "package-bad-url",
+        mut(package, lambda d: d["upstream"].update(homepage="example.invalid/no-scheme")),
+        errors=[("schema/pattern", "/upstream/homepage")],
+    )
+    case(
+        "package-placeholder",
+        mut(package, lambda d: d["upstream"].update(summary="__SUMMARY__")),
+        errors=[("template/placeholder", "/upstream/summary", "__SUMMARY__")],
+    )
+    case(
+        "package-taxonomy-version",
+        mut(package, lambda d: d.update(taxonomy_version=99)),
+        warnings=[("taxonomy/version", "/taxonomy_version")],
+    )
+    # ---- package.json 的 maintainers：每项是对象，account 必填，email 和 url 可选 ----
+    case(
+        "package-maintainers-string-item",
+        mut(package, lambda d: d.update(maintainers=["moonkite-maintainers"])),
+        errors=[("schema/type", "/maintainers/0")],
+    )
+    case(
+        "package-maintainers-missing-account",
+        mut(package, lambda d: d.update(maintainers=[{"email": "moonkite-maintainers@example.invalid"}])),
+        errors=[("schema/required", "/maintainers/0", "account")],
+    )
+    case(
+        "package-maintainers-bad-email",
+        mut(package, lambda d: d["maintainers"][0].update(email="moonkite-maintainers")),
+        errors=[("schema/pattern", "/maintainers/0/email"), ("schema/format", "/maintainers/0/email")],
+    )
+    case(
+        "package-maintainers-bad-url",
+        mut(package, lambda d: d["maintainers"][0].update(url="example.invalid/moonkite-maintainers")),
+        errors=[("schema/pattern", "/maintainers/0/url"), ("schema/format", "/maintainers/0/url")],
+    )
+    case(
+        "package-maintainers-unknown-field",
+        mut(package, lambda d: d["maintainers"][0].update(handle="moonkite-maintainers")),
+        errors=[("schema/additionalProperties", "/maintainers/0/handle")],
+    )
+
+    # ---- build-record ----
+    case("build-record-bad-record-id", mut(build_record, lambda d: d.update(record_id="0" * 64), fix=False), errors=[("record/id", "/record_id")])
+    case(
+        "build-record-id-without-kind",
+        # 只按 identity 的四项计算、没有把记录种类算进去的编号：与验证记录的编号会相同，必须拒绝
+        mut(build_record, lambda d: d.update(record_id=record_id_without_kind(d["identity"])), fix=False),
+        errors=[("record/id", "/record_id")],
+    )
+    case(
+        "build-record-snapshot-without-taxonomy-version",
+        mut(build_record, lambda d: d["metadata_snapshot"].pop("taxonomy_version")),
+        errors=[("schema/required", "/metadata_snapshot", "taxonomy_version")],
+    )
+    case(
+        "build-record-snapshot-bad-taxonomy-version",
+        mut(build_record, lambda d: d["metadata_snapshot"].update(taxonomy_version="1")),
+        errors=[("schema/type", "/metadata_snapshot/taxonomy_version")],
+    )
+    # identity 的四项都不能含换行符：它们参与 record_id 的拼接。约束写成 not 加 pattern，不依赖 $ 的含义
+    case(
+        "build-record-ecosystem-with-newline",
+        mut(build_record, lambda d: d["identity"].update(ecosystem="py\nthon")),
+        errors=[("schema/not", "/identity/ecosystem", "换行符")],
+    )
+    case(
+        "build-record-name-with-newline",
+        mut(build_record, lambda d: d["identity"].update(name="moonkite\nfib")),
+        errors=[("schema/not", "/identity/name", "换行符")],
+    )
+    case(
+        "build-record-version-with-newline",
+        mut(build_record, lambda d: d["identity"].update(version="1.2\n0")),
+        errors=[("schema/not", "/identity/version", "换行符")],
+    )
+    # 末尾带一个换行符的值不通过：pattern 里行尾的 $ 只匹配字符串的真正末尾（ECMA-262 的语义）
+    case(
+        "build-record-commit-trailing-newline",
+        mut(build_record, lambda d: d["provenance"].update(commit=COMMIT + "\n")),
+        errors=[("schema/pattern", "/provenance/commit")],
+    )
+    case(
+        "build-record-runtime-trailing-newline",
+        mut(build_record, lambda d: (d["identity"].update(runtime="python-3.12\n"), d["runtime"].update(key="python-3.12\n"))),
+        errors=[("schema/pattern", "/identity/runtime"), ("schema/pattern", "/runtime/key")],
+    )
+    case(
+        "build-record-port-hash-trailing-newline",
+        mut(build_record, lambda d: d["provenance"].update(port_sha256=d["provenance"]["port_sha256"] + "\n")),
+        errors=[("schema/pattern", "/provenance/port_sha256"), ("schema/format", "/provenance/port_sha256")],
+    )
+    case(
+        "build-record-stale-taxonomy",
+        # 快照是按旧一版词表分类的：这份记录已经作废
+        mut(build_record, lambda d: d["metadata_snapshot"].update(taxonomy_version=2)),
+        errors=[("taxonomy/snapshot-version", "/metadata_snapshot/taxonomy_version")],
+    )
+    case(
+        "build-record-runtime-key-mismatch",
+        mut(build_record, lambda d: d["runtime"].update(key="python-3.13")),
+        errors=[("record/runtime-key", "/runtime/key")],
+    )
+    # 记录里的 runtime 对象用来说明运行时环境：name、version、abi_tag、kernel 不能含换行符
+    for _field, _value in (("name", "py\nthon"), ("version", "3.12\n15"), ("abi_tag", "cp3\n12"), ("kernel", "1.13\n.0")):
+        case(
+            "build-record-runtime-%s-with-newline" % _field.replace("_", "-"),
+            mut(build_record, lambda d, f=_field, v=_value: d["runtime"].update({f: v})),
+            errors=[("schema/not", "/runtime/" + _field, "换行符")],
+        )
+    case(
+        "build-record-unknown-artifact-version",
+        mut(build_record, lambda d: d["identity"].update(artifact_version="1.2.0")),
+        errors=[("schema/additionalProperties", "/identity/artifact_version")],
+    )
+    case(
+        "build-record-unknown-revision",
+        mut(build_record, lambda d: d["identity"].update(revision=1)),
+        errors=[("schema/additionalProperties", "/identity/revision")],
+    )
+    case(
+        "build-record-unknown-ecosystem",
+        mut(build_record, lambda d: d["identity"].update(ecosystem="demo")),
+        errors=[
+            ("ecosystem/unknown", "/identity/ecosystem"),
+            ("schema/unevaluatedProperties", "/metadata_snapshot/ecosystem"),
+        ],
+    )
+    case(
+        "build-record-time-order",
+        mut(build_record, lambda d: d["provenance"].update(started_at="2026-12-26T03:00:00Z")),
+        errors=[("record/time-order", "/provenance/finished_at")],
+    )
+    case(
+        "build-record-secret-key",
+        mut(build_record, lambda d: d["provenance"].update(build_parameters={"UPLOAD_TOKEN": "x"})),
+        errors=[("provenance/secret-like-key", "/provenance/build_parameters/UPLOAD_TOKEN")],
+    )
+    case(
+        "build-record-failed-with-artifact",
+        mut(build_record_failed, lambda d: d.update(artifact=copy.deepcopy(build_record["artifact"]))),
+        errors=[("schema/type", "/artifact")],
+    )
+    case(
+        "build-record-pass-with-failures",
+        mut(build_record, lambda d: d["result"]["test"].update(failed=1)),
+        errors=[("result/verdict", "/result/test/verdict")],
+    )
+    case(
+        "build-record-known-failures-empty",
+        mut(build_record, lambda d: d["result"]["test"].update(verdict="pass_with_known_failures", failed=1)),
+        errors=[("result/verdict", "/result/test/known_failures_hit")],
+    )
+    case(
+        "build-record-not-run-with-counts",
+        mut(build_record, lambda d: d["result"]["test"].update(verdict="not_run", passed=3)),
+        errors=[("result/verdict", "/result/test/verdict")],
+    )
+    case(
+        "build-record-unknown-snapshot-field",
+        mut(build_record, lambda d: d["metadata_snapshot"].update(extra=1)),
+        errors=[("schema/unevaluatedProperties", "/metadata_snapshot/extra")],
+    )
+    case(
+        "build-record-bad-category",
+        mut(build_record, lambda d: d["metadata_snapshot"].update(category="ml")),
+        errors=[("taxonomy/category", "/metadata_snapshot/category")],
+    )
+    case(
+        "build-record-failed-without-failure",
+        mut(build_record_failed, lambda d: d["result"].update(failure=None)),
+        errors=[("schema/type", "/result/failure")],
+    )
+    case(
+        "build-record-bad-wheel-filename",
+        mut(build_record, lambda d: d["artifact"].update(filename="moonkite_fib-1.2.0.tar.gz")),
+        errors=[("schema/pattern", "/artifact/filename")],
+    )
+    case(
+        "build-record-bad-needed-libs",
+        mut(build_record, lambda d: d["audit"].update(needed_libs=["lib c.so"])),
+        errors=[("schema/pattern", "/audit/needed_libs/0")],
+    )
+    case(
+        "build-record-bad-commit",
+        mut(build_record, lambda d: d["provenance"].update(commit="abc123")),
+        errors=[("schema/pattern", "/provenance/commit")],
+    )
+
+    # ---- verify-record ----
+    case("verify-record-bad-record-id", mut(verify_record, lambda d: d.update(record_id="f" * 64), fix=False), errors=[("record/id", "/record_id")])
+    case(
+        "verify-record-id-without-kind",
+        mut(verify_record, lambda d: d.update(record_id=record_id_without_kind(d["identity"])), fix=False),
+        errors=[("record/id", "/record_id")],
+    )
+    case(
+        "verify-record-name-with-newline",
+        mut(verify_record, lambda d: d["identity"].update(name="moonkite\nfib")),
+        errors=[("schema/not", "/identity/name", "换行符")],
+    )
+    case(
+        "verify-record-version-with-newline",
+        mut(verify_record, lambda d: d["identity"].update(version="1.1\n0")),
+        errors=[("schema/not", "/identity/version", "换行符")],
+    )
+    case(
+        "verify-record-runtime-with-newline",
+        mut(verify_record, lambda d: d["identity"].update(runtime="python-3\n.12")),
+        errors=[("schema/not", "/identity/runtime", "换行符")],
+    )
+    case(
+        "verify-record-unknown-ecosystem",
+        mut(verify_record, lambda d: d["identity"].update(ecosystem="demo")),
+        errors=[("ecosystem/unknown", "/identity/ecosystem")],
+    )
+    case(
+        "verify-record-runtime-key-mismatch",
+        mut(verify_record, lambda d: d["runtime"].update(key="python-3.13")),
+        errors=[("record/runtime-key", "/runtime/key")],
+    )
+    for _field, _value in (("name", "py\nthon"), ("version", "3.12\n15"), ("abi_tag", "cp3\n12"), ("kernel", "1.13\n.0")):
+        case(
+            "verify-record-runtime-%s-with-newline" % _field.replace("_", "-"),
+            mut(verify_record, lambda d, f=_field, v=_value: d["runtime"].update({f: v})),
+            errors=[("schema/not", "/runtime/" + _field, "换行符")],
+        )
+    case(
+        "verify-record-missing-runtime",
+        mut(verify_record, lambda d: d.pop("runtime")),
+        errors=[("schema/required", "", "runtime")],
+    )
+    case(
+        "verify-record-bad-runtime-hash",
+        mut(verify_record, lambda d: d["runtime"].update(artifact_sha256="nope")),
+        errors=[("schema/pattern", "/runtime/artifact_sha256")],
+    )
+    case(
+        "verify-record-bad-source",
+        mut(verify_record, lambda d: d["installed"][0].update(source="pypi")),
+        errors=[("schema/enum", "/installed/0/source")],
+    )
+    case(
+        "verify-record-verdict-mismatch",
+        mut(verify_record, lambda d: d["result"].update(verdict="fail")),
+        errors=[("schema/type", "/result/failure")],
+    )
+    case(
+        "verify-record-fail-without-failure",
+        mut(verify_record, lambda d: (d["result"].update(verdict="fail"), d["test"].update(verdict="fail", failed=2))),
+        errors=[("schema/type", "/result/failure")],
+    )
+
+
+    def _verdict_mismatch(d):
+        d["result"].update(
+            verdict="fail",
+            failure={"stage": "test", "code": "tests-failed", "message": "有 2 个用例失败。", "log_url": None},
+        )
+        d["test"].update(verdict="pass", passed=5)
+
+
+    case("verify-record-verdict-disagrees", mut(verify_record, _verdict_mismatch), errors=[("result/verdict", "/result/verdict")])
+    case(
+        "verify-record-empty-installed",
+        mut(verify_record, lambda d: d.update(installed=[])),
+        errors=[("schema/minItems", "/installed")],
+    )
+
+    # ---- runtimes ----
+    def _plain_entries(d):
+        for entry in d["runtimes"].values():
+            for key in ("linkage", "bundled_libs"):
+                entry.pop(key, None)
+
+
+    case(
+        "runtimes-unknown-ecosystem",
+        mut(runtimes, lambda d: (d.update(ecosystem="demo"), _plain_entries(d))),
+        errors=[("ecosystem/unknown", "/ecosystem")],
+    )
+    case(
+        "runtimes-unregistered-with-extension",
+        mut(runtimes, lambda d: d.update(ecosystem="demo")),
+        errors=[
+            ("ecosystem/unknown", "/ecosystem"),
+            ("schema/unevaluatedProperties", "/runtimes/python-3.12/linkage"),
+        ],
+    )
+    case(
+        "runtimes-unknown-default-key",
+        mut(runtimes, lambda d: d["default"].append("python-3.16")),
+        errors=[("runtimes/unknown-key", "/default/4")],
+    )
+    case(
+        "runtimes-unknown-field",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"].update(linkages="shared-lib")),
+        errors=[("schema/unevaluatedProperties", "/runtimes/python-3.12/linkages", "linkage")],
+    )
+    case(
+        "runtimes-bad-abi-generation",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.13"].update(abi_generation=0)),
+        errors=[("schema/minimum", "/runtimes/python-3.13/abi_generation")],
+    )
+    case(
+        "runtimes-bad-key",
+        mut(runtimes, lambda d: d["runtimes"].update({"python 3.12": d["runtimes"]["python-3.12"]})),
+        errors=[("schema/pattern", "/runtimes/python 3.12")],
+    )
+    case(
+        "runtimes-empty",
+        mut(runtimes, lambda d: d.update(runtimes={}, default=[])),
+        errors=[("schema/minItems", "/default"), ("schema/minProperties", "/runtimes")],
+    )
+    # 登记条目的 name、version 参与 when 表达式的求值（runtime_name、runtime_version），不能含换行符
+    case(
+        "runtimes-name-with-newline",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"].update(name="py\nthon")),
+        errors=[("schema/not", "/runtimes/python-3.12/name", "换行符")],
+    )
+    case(
+        "runtimes-version-with-newline",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"].update(version="3.12\n15")),
+        errors=[("schema/not", "/runtimes/python-3.12/version", "换行符")],
+    )
+    # 登记条目里的运行时信息用来说明运行时环境，都是单行值：abi_tag、kernel 也不能含换行符
+    case(
+        "runtimes-abi-tag-with-newline",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"].update(abi_tag="cp3\n12")),
+        errors=[("schema/not", "/runtimes/python-3.12/abi_tag", "换行符")],
+    )
+    case(
+        "runtimes-kernel-with-newline",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"].update(kernel="1.13\n.0")),
+        errors=[("schema/not", "/runtimes/python-3.12/kernel", "换行符")],
+    )
+    case(
+        "runtimes-bad-artifact-hash",
+        mut(runtimes, lambda d: d["runtimes"]["python-3.12"]["artifact"].update(sha256="nope")),
+        errors=[("schema/pattern", "/runtimes/python-3.12/artifact/sha256")],
+    )
+
+    # ---- JSON 语法和排版 ----
+    case("raw-trailing-comma", None, text='{"schema_version": 1, "kind": "port",}', errors=[("json/syntax", "")])
+    case("raw-comment", None, text='// 注释\n{"kind": "port"}\n', errors=[("json/syntax", "")])
+    case("raw-duplicate-key", None, text='{"kind": "port", "kind": "port"}\n', errors=[("json/duplicate-key", "", "kind")])
+    case("raw-bom", None, text='﻿{"kind": "port"}\n', errors=[("json/bom", "")])
+    case("raw-not-object", None, text='["port"]\n', errors=[("kind/unknown", "")])
+    case("raw-nan", None, text='{"kind": "port", "x": NaN}\n', errors=[("json/syntax", "")])
+    case("layout-four-space-indent", package, layout=json.dumps(package, ensure_ascii=False, indent=4) + "\n", warnings=[("format/layout", "")])
+    case("layout-no-final-newline", package, layout=dump(package).rstrip("\n"), warnings=[("format/eof-newline", "")])
+    case("layout-crlf", package, layout=dump(package).replace("\n", "\r\n"), warnings=[("format/line-ending", "")])
+    case("layout-escaped-unicode", package, layout=json.dumps(package, ensure_ascii=True, indent=2) + "\n", warnings=[("format/layout", "")])
+
+
+def repo_cases(fix: Path, base: SimpleNamespace) -> None:
+    """tools/fixtures/repo/<用例>/：在 repo/ok/repo 的基础上改动一两处的小仓库，以及它的 expect.json。
+
+    expect 里每项多一个 file，是相对仓库根目录的路径；其余同单个文件的样例。
+    """
+    example, runtimes = base.example, base.runtimes
+    COMMIT, PATCH_2 = base.COMMIT, base.PATCH_2
+    repos = fix / "repo"
+
+
+    def ok_repo() -> dict:
+        return {"ok": True, "errors": [], "warnings": []}
+
+
+    def repo_case(name: str, expect: dict, mutate=None, source=None) -> None:
+        """以 repo/ok/repo（或 source 指定的目录）为底复制一份，按 mutate 改动，再写入 expect.json。"""
+        d = repos / name
+        if source is None:
+            shutil.copytree(fix / "repo" / "ok" / "repo", d / "repo", symlinks=True)
+        else:
+            shutil.copytree(source, d / "repo", symlinks=True)
+        if mutate:
+            mutate(d / "repo")
+        wjson(d / "expect.json", expect)
+
+
+    def build_ok_repo(root: Path) -> None:
+        root.mkdir(parents=True)
+        wjson(root / "builders" / "runtimes.json", runtimes)
+        # 第一个包：来自 examples 的 moonkite-fib
+        dst = root / "packages" / "m" / "moonkite-fib"
+        shutil.copytree(example, dst, symlinks=True)
+        # 第二个包：被阻塞、从旧仓库迁移来的 starlamp-fft
+        star = root / "packages" / "s" / "starlamp-fft"
+        wjson(
+            star / "package.json",
+            {
+                "schema_version": 1,
+                "kind": "package",
+                "name": "starlamp-fft",
+                "category": "data-science",
+                "category_source": "manual",
+                "topics": ["signal-processing"],
+                "role": ["library"],
+                "interface": ["library"],
+                "audience": ["Science/Research"],
+                "languages": ["c", "cython", "python"],
+                "keywords": ["fft"],
+                "taxonomy_version": 1,
+                "maintainers": [],
+                "notes": "上游的分类器只写了 Scientific/Engineering，按内容人工归到数据科学与计算。",
+                "upstream": {
+                    "registry_url": "https://example.invalid/pypi/starlamp-fft/",
+                    "homepage": None,
+                    "source_repo": "https://example.invalid/git/starlamp-fft.git",
+                    "summary": "虚构的快速傅里叶变换库。",
+                    "license": "BSD-3-Clause",
+                    "classifiers": ["Topic :: Scientific/Engineering"],
+                    "harvested_at": "2026-12-20T08:00:00Z",
+                },
+            },
+        )
+        ver = star / "0.4.1"
+        (ver / "patches").mkdir(parents=True)
+        shutil.copy(example / "1.2.0" / "patches" / "0002-bound-cache-on-312.patch", ver / "patches" / "0001-skip-failing-simd-test.patch")
+        wjson(
+            ver / "port.json",
+            {
+                "schema_version": 1,
+                "kind": "port",
+                "name": "starlamp-fft",
+                "version": "0.4.1",
+                "requires_runtime": ">=3.9",
+                "provides": ["starlamp_fft"],
+                "source": {
+                    "type": "git",
+                    "url": "https://example.invalid/git/starlamp-fft.git",
+                    "commit": COMMIT,
+                },
+                "matrix": {"runtimes": ["python-3.12"]},
+                "matrix_note": "只有 3.12 的运行时上带有它依赖的 SIMD 数学库。",
+                "patches": [
+                    {
+                        "file": "patches/0001-skip-failing-simd-test.patch",
+                        "sha256": PATCH_2,
+                        "origin": "unknown",
+                        "forwarded": "unknown",
+                        "applied_upstream": None,
+                        "bug": None,
+                        "description": "旧仓库里就有的补丁，来源没有记录。",
+                    }
+                ],
+                "requirements": {
+                    "build": ["meson-python", "cython>=3.0"],
+                    "host": ["zlib/1.2.13", "ffmpeg/6.0@myuser/stable"],
+                    "run": ["numpy>=1.21; python_version >= \"3.9\""],
+                },
+                "test": {"commands": ["python -m pytest --pyargs starlamp_fft -q"]},
+                "blockers": [
+                    {
+                        "reason": "上游的 SIMD 汇编在 aarch64 上编译失败。",
+                        "upstream_issue": "https://example.invalid/git/starlamp-fft/issues/31",
+                    }
+                ],
+                "notes": "",
+                "migration": {
+                    "from_repo": "example-owner/old-ports",
+                    "legacy_status": "blocked",
+                    "legacy_path": "starlamp-fft",
+                    "migrated_at": "2026-12-01",
+                },
+                "ecosystem": {
+                    "name": "python",
+                    "backend": "meson-python",
+                    "cross_file": "build/ohos-aarch64.ini",
+                    "abi": "abi3",
+                },
+            },
+        )
+        (ver / "build").mkdir()
+        write(
+            ver / "build" / "ohos-aarch64.ini",
+            "[binaries]\n# 编译器的路径由构建环境通过环境变量 CC 提供，这里不写死本机路径。\nc = ['cc']\n\n[host_machine]\nsystem = 'ohos'\ncpu_family = 'aarch64'\ncpu = 'aarch64'\nendian = 'little'\n",
+        )
+        # 包名规范化对照：首字符是数字的包
+        wjson(
+            root / "packages" / "7" / "7lamps-util" / "package.json",
+            {
+                "schema_version": 1,
+                "kind": "package",
+                "name": "7lamps-util",
+                "category": "other",
+                "category_source": "auto",
+                "topics": [],
+                "role": ["tool"],
+                "interface": ["cli"],
+                "languages": ["python"],
+                "keywords": [],
+                "taxonomy_version": 1,
+                "upstream": {
+                    "registry_url": "https://example.invalid/pypi/7lamps-util/",
+                    "homepage": None,
+                    "source_repo": "https://example.invalid/git/7lamps-util.git",
+                    "summary": None,
+                    "license": None,
+                    "classifiers": [],
+                    "harvested_at": "2026-12-20T08:00:00Z",
+                },
+            },
+        )
+
+
+    ok = repos / "ok"
+    build_ok_repo(ok / "repo")
+    wjson(ok / "expect.json", ok_repo())
+
+
+    def expect(errors=(), warnings=(), ok_=False):
+        e = {"ok": ok_, "errors": [], "warnings": []}
+        for item in errors:
+            entry = {"code": item[0], "file": item[1]}
+            if len(item) > 2:
+                entry["path"] = item[2]
+            if len(item) > 3:
+                entry["message_contains"] = item[3]
+            e["errors"].append(entry)
+        for item in warnings:
+            entry = {"code": item[0], "file": item[1]}
+            if len(item) > 2:
+                entry["path"] = item[2]
+            e["warnings"].append(entry)
+        return e
+
+
+    def edit(path: Path, fn):
+        doc = load(path)
+        fn(doc)
+        wjson(path, doc)
+
+
+    M = "packages/m/moonkite-fib"
+    S = "packages/s/starlamp-fft"
+
+    repo_case(
+        "name-mismatch",
+        expect(
+            errors=[
+                ("name/mismatch", M + "/package.json", "/name"),
+                ("name/mismatch", M + "/1.2.0/port.json", "/name"),
+                ("name/mismatch", M + "/1.1.0/compat.json", "/name"),
+            ]
+        ),
+        lambda r: [
+            edit(r / M / f, lambda d: d.update(name="moonkite-fibb"))
+            for f in ("package.json", "1.2.0/port.json", "1.1.0/compat.json")
+        ],
+    )
+    repo_case(
+        "version-mismatch",
+        expect(errors=[("version/mismatch", M + "/1.1.0/compat.json", "/version")]),
+        lambda r: edit(r / M / "1.1.0" / "compat.json", lambda d: d.update(version="1.1.1")),
+    )
+    repo_case(
+        "version-dir-epoch",
+        expect(errors=[("version/mismatch", M + "/1.2.0/port.json", "/version")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d.update(version="1!2.0.0")),
+    )
+    repo_case(
+        "missing-package",
+        expect(errors=[("dir/missing-package", M + "/package.json")]),
+        lambda r: (r / M / "package.json").unlink(),
+    )
+    repo_case(
+        "both",
+        expect(errors=[("dir/both", M + "/1.2.0/port.json")]),
+        lambda r: shutil.copy(r / M / "1.1.0" / "compat.json", r / M / "1.2.0" / "compat.json"),
+    )
+    repo_case(
+        "neither",
+        expect(errors=[("dir/neither", M + "/1.1.0")]),
+        lambda r: (r / M / "1.1.0" / "compat.json").unlink(),
+    )
+    repo_case(
+        "patch-hash",
+        expect(errors=[("patch/hash", M + "/1.2.0/port.json", "/patches/0/sha256")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][0].update(sha256=h("wrong"))),
+    )
+    repo_case(
+        "patch-missing",
+        expect(errors=[("patch/missing", M + "/1.2.0/port.json", "/patches/1/file"), ("patch/unregistered", M + "/1.2.0/port.json")]),
+        lambda r: (r / M / "1.2.0" / "patches" / "0002-bound-cache-on-312.patch").rename(
+            r / M / "1.2.0" / "patches" / "0003-bound-cache-on-312.patch"
+        ),
+    )
+    repo_case(
+        "patch-gap",
+        expect(errors=[("patch/numbering", M + "/1.2.0/port.json")]),
+        lambda r: [
+            (r / M / "1.2.0" / "patches" / "0002-bound-cache-on-312.patch").rename(
+                r / M / "1.2.0" / "patches" / "0003-bound-cache-on-312.patch"
+            ),
+            edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][1].update(file="patches/0003-bound-cache-on-312.patch")),
+        ],
+    )
+    repo_case(
+        "patch-not-a-diff",
+        expect(errors=[("patch/format", M + "/1.2.0/port.json", "/patches/0/file")]),
+        lambda r: write(r / M / "1.2.0" / "patches" / "0001-detect-ohos-platform.patch", "这不是补丁。\n") or edit(
+            r / M / "1.2.0" / "port.json", lambda d: d["patches"][0].update(sha256=h("这不是补丁。\n"))
+        ),
+    )
+    repo_case(
+        "patch-p-level",
+        expect(warnings=[("patch/p-level", M + "/1.2.0/port.json", "/patches/0/file")], ok_=True),
+        lambda r: write(
+            r / M / "1.2.0" / "patches" / "0001-detect-ohos-platform.patch",
+            "--- setup.py\n+++ setup.py\n@@ -1 +1 @@\n-a\n+b\n",
+        )
+        or edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][0].update(sha256=h("--- setup.py\n+++ setup.py\n@@ -1 +1 @@\n-a\n+b\n"))),
+    )
+    repo_case(
+        "hardcoded-path",
+        expect(
+            errors=[
+                ("script/hardcoded-path", M + "/1.2.0/port.json"),
+                ("script/hardcoded-path", S + "/0.4.1/port.json"),
+            ]
+        ),
+        lambda r: [
+            write(
+                r / M / "1.2.0" / "tests" / "run_tests.sh",
+                (r / M / "1.2.0" / "tests" / "run_tests.sh").read_text(encoding="utf-8")
+                + '\nexport SDK="${SDK:-/storage/Users/alice/sdk}"\n',
+            ),
+            write(
+                r / S / "0.4.1" / "build" / "ohos-aarch64.ini",
+                (r / S / "0.4.1" / "build" / "ohos-aarch64.ini").read_text(encoding="utf-8")
+                + "\n# 下面这行是允许的：allow-hardcoded-path\n# c = '/data/service/el1/bundle/0/clang/bin/clang'  allow-hardcoded-path\nc = '/data/service/hnp/pub/cc/bin/clang'\n",
+            ),
+        ],
+    )
+    repo_case(
+        "command-hardcoded-path",
+        expect(errors=[("command/hardcoded-path", M + "/1.1.0/compat.json", "/test/commands/0")]),
+        lambda r: edit(
+            r / M / "1.1.0" / "compat.json",
+            lambda d: d["test"]["commands"].insert(0, "/data/service/el1/bundle/0/python/bin/python3 -m pytest tests -q"),
+        ),
+    )
+    repo_case(
+        "first-char",
+        expect(
+            errors=[("dir/first-char-mismatch", "packages/x/moonkite-fib/package.json")],
+            ok_=False,
+        ),
+        lambda r: (r / "packages" / "m").rename(r / "packages" / "x"),
+    )
+    repo_case(
+        "stray-file",
+        expect(errors=[("dir/stray-file", "packages/README.md")]),
+        lambda r: write(r / "packages" / "README.md", "# 不应放在这里\n"),
+    )
+    repo_case(
+        "unexpected-entry",
+        expect(warnings=[("dir/unexpected-entry", M + "/1.2.0/port.json")], ok_=True),
+        lambda r: write(r / M / "1.2.0" / "NOTES.md", "# 临时笔记\n"),
+    )
+    repo_case(
+        "matrix-note",
+        expect(errors=[("matrix/note-required", M + "/1.2.0/port.json")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d.update(matrix={"runtimes": ["python-3.12"]})),
+    )
+    repo_case(
+        "matrix-unknown-runtime",
+        expect(errors=[("matrix/unknown-runtime", M + "/1.2.0/port.json", "/matrix/runtimes/0")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d.update(matrix={"runtimes": ["pypy-3.10"] + ["python-3.12", "python-3.13", "python-3.14", "python-3.15"]})),
+    )
+    repo_case(
+        "when-never-true",
+        expect(warnings=[("when/never-true", M + "/1.2.0/port.json", "/patches/1/when")], ok_=True),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][1].update(when='runtime_version < "3.12"')),
+    )
+    repo_case(
+        "when-never-true-runtime-name",
+        expect(warnings=[("when/never-true", M + "/1.2.0/port.json", "/patches/1/when")], ok_=True),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][1].update(when='runtime_name == "pypy"')),
+    )
+    repo_case(
+        "old-field-in-port",
+        expect(errors=[("schema/additionalProperties", S + "/0.4.1/port.json", "/publish")]),
+        lambda r: edit(r / S / "0.4.1" / "port.json", lambda d: d.update(publish={"enabled": False, "target": "pip-ohpcd"})),
+    )
+    repo_case(
+        "when-satisfiable",
+        ok_repo(),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][1].update(when='arch == "aarch64" and (abi_generation >= 1 or api_level < 20)')),
+    )
+    repo_case(
+        "notes-look-like-when",
+        ok_repo(),
+        lambda r: edit(r / S / "0.4.1" / "port.json", lambda d: d.update(notes='只有 notes 里出现 runtime_version < "3.13" 这样的文字，不是条件。')),
+    )
+    repo_case(
+        "when-syntax-in-known-failures",
+        expect(errors=[("when/syntax", M + "/1.2.0/port.json", "/test/known_failures/0/when")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["test"]["known_failures"][0].update(when='runtime == "python-3.15" and (')),
+    )
+    repo_case(
+        "missing-script",
+        expect(
+            errors=[
+                ("script/missing", M + "/1.2.0/port.json", "/test/script"),
+                ("script/missing", S + "/0.4.1/port.json", "/ecosystem/cross_file"),
+            ]
+        ),
+        lambda r: [
+            (r / M / "1.2.0" / "tests" / "run_tests.sh").unlink(),
+            (r / S / "0.4.1" / "build" / "ohos-aarch64.ini").unlink(),
+        ],
+    )
+    repo_case(
+        "placeholder",
+        expect(errors=[("template/placeholder", M + "/1.2.0/port.json", "/name")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d.update(name="__NAME__")),
+    )
+    repo_case(
+        "duplicate-key",
+        expect(errors=[("json/duplicate-key", M + "/package.json")]),
+        lambda r: write(
+            r / M / "package.json",
+            '{"schema_version": 1,\n  "kind": "package",\n  "kind": "package",\n  "name": "moonkite-fib"\n}\n',
+        ),
+    )
+    repo_case(
+        "syntax-error",
+        expect(errors=[("json/syntax", M + "/1.1.0/compat.json")]),
+        lambda r: write(r / M / "1.1.0" / "compat.json", '{"kind": "compat",}\n'),
+    )
+    repo_case(
+        "taxonomy",
+        expect(
+            errors=[
+                ("taxonomy/facet", M + "/package.json", "/role/0"),
+                ("taxonomy/topic", M + "/package.json", "/topics/0"),
+            ]
+        ),
+        lambda r: edit(r / M / "package.json", lambda d: d.update(role=["mod"], topics=["testing"])),
+    )
+    repo_case(
+        "unknown-origin-not-migration",
+        expect(errors=[("patch/unknown-origin", M + "/1.2.0/port.json", "/patches/0/origin")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["patches"][0].update(origin="unknown")),
+    )
+    repo_case(
+        "runtimes-bad",
+        expect(errors=[("runtimes/unknown-key", "builders/runtimes.json", "/default/0")]),
+        lambda r: edit(r / "builders" / "runtimes.json", lambda d: d["default"].insert(0, "python-3.11")),
+    )
+    repo_case(
+        "missing-runtimes-registry",
+        expect(warnings=[("matrix/no-registry", S + "/0.4.1/port.json")], ok_=True),
+        lambda r: (r / "builders" / "runtimes.json").unlink(),
+    )
+    repo_case(
+        "kind-mismatch",
+        expect(errors=[("kind/mismatch", M + "/1.1.0/compat.json")]),
+        lambda r: edit(r / M / "1.1.0" / "compat.json", lambda d: d.update(kind="port")),
+    )
+    repo_case(
+        "wrong-first-char-dir",
+        expect(errors=[("dir/first-char", "packages/moonkite-fib")]),
+        lambda r: (r / "packages" / "m").rename(r / "packages" / "moonkite-fib"),
+    )
+    repo_case(
+        "stray-file-in-package",
+        expect(warnings=[("dir/unexpected-entry", M + "/package.json")], ok_=True),
+        lambda r: write(r / M / "README.md", "# 包级别的说明\n"),
+    )
+    repo_case(
+        "nonnormalized-package-name",
+        expect(
+            errors=[
+                ("dir/first-char-mismatch", "packages/s/StarLamp_FFT/package.json"),
+                ("name/mismatch", "packages/s/StarLamp_FFT/package.json", "/name"),
+            ]
+        ),
+        lambda r: (r / S).rename(r / "packages" / "s" / "StarLamp_FFT"),
+    )
+
+
+def generate(fixtures: Path, example: Path) -> int:
+    """在 fixtures 目录下生成 files/ 和 repo/，返回写入的文件数。调用方负责先清空这两个目录。"""
+    base = base_documents(example)
+    valid_files(fixtures, base)
+    invalid_cases(fixtures, base)
+    repo_cases(fixtures, base)
+    return sum(1 for part in PARTS for p in (fixtures / part).rglob("*") if p.is_file())
+
+
+def regenerate(fixtures: Path, example: Path) -> int:
+    """重新生成 fixtures 下的 files/ 和 repo/，返回文件数。只动这两个目录。
+
+    先在临时目录里生成，全部生成成功之后才替换这两个目录：生成过程出错时，仓库里现有的样例没有任何改动。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        staged = Path(tmp)
+        generate(staged, example)
+        count = sum(1 for part in PARTS for p in (staged / part).rglob("*") if p.is_file())
+        for part in PARTS:
+            target = fixtures / part
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.move(str(staged / part), str(target))
+    return count
+
+
+def _tree(root: Path) -> Dict[str, Tuple[bytes, bool]]:
+    """目录下每个文件的内容和是否可执行，键是相对 root 的路径。"""
+    return {p.relative_to(root).as_posix(): (p.read_bytes(), bool(p.stat().st_mode & 0o111)) for p in root.rglob("*") if p.is_file()}
+
+
+def _compare_tree(part: str, generated: Path, current: Path) -> List[str]:
+    """生成结果和仓库里的一个目录比较，返回不一致的说明，每个文件一条，路径相对 tools/fixtures/。"""
+    if not current.is_dir():
+        return ["%s：仓库里没有这个目录" % part]
+    new, old = _tree(generated), _tree(current)
+    found = []
+    for name in sorted(old.keys() | new.keys()):
+        if name not in new:
+            found.append("%s/%s：仓库里多出这个文件，生成结果里没有它" % (part, name))
+        elif name not in old:
+            found.append("%s/%s：仓库里缺少这个文件" % (part, name))
+        elif new[name][0] != old[name][0]:
+            found.append("%s/%s：内容不同" % (part, name))
+        elif new[name][1] != old[name][1]:
+            found.append("%s/%s：可执行位不同" % (part, name))
+    return found
+
+
+def differences(fixtures: Path, example: Path) -> List[str]:
+    """在临时目录里重新生成，与 fixtures 下的 files/ 和 repo/ 逐字节比较，返回不一致的说明；一致时是空列表。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        generated = Path(tmp)
+        generate(generated, example)
+        return [line for part in PARTS for line in _compare_tree(part, generated / part, fixtures / part)]
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="生成校验工具的测试样例（tools/fixtures/files/ 和 tools/fixtures/repo/）。")
+    parser.add_argument("--check", action="store_true", help="在临时目录里重新生成并与仓库里的样例逐字节比较，不修改仓库；不一致时退出码为 1")
+    args = parser.parse_args(argv)
+    if args.check:
+        found = differences(FIXTURES, EXAMPLE)
+        if found:
+            print(
+                "tools/fixtures 下的样例与 tools/gen-fixtures 的生成结果不一致，运行 python3 tools/gen-fixtures 重新生成：",
+                file=sys.stderr,
+            )
+            for line in found:
+                print("  " + line, file=sys.stderr)
+            return 1
+        return 0
+    try:
+        count = regenerate(FIXTURES, EXAMPLE)
+    except Exception:
+        traceback.print_exc()
+        print(
+            "生成测试样例时出错，退出码 1。样例先在临时目录里生成、全部成功之后才替换仓库里的 files/ 和 repo/："
+            "出错在生成阶段时，仓库里的样例没有改动；出错在替换阶段时，排除原因后重新运行。",
+            file=sys.stderr,
+        )
+        return 1
+    print("已写入 tools/fixtures/files/ 和 tools/fixtures/repo/：%d 个文件" % count)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

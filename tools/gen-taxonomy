@@ -1,0 +1,994 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""生成分类词表 taxonomy.json。
+
+一级分类、二级主题、四个维度的取值和自动分类规则都写在本文件里（CATEGORIES、ORIGINAL、LINGUIST、FACETS，
+以及用 cl、req、kw 登记的 RULES），本工具把它们排成 taxonomy.json。各部分的含义见 docs/分类词表.md。用法：
+    tools/gen-taxonomy                       写入本仓库的 taxonomy.json
+    tools/gen-taxonomy --output FILE         写入其他文件
+    tools/gen-taxonomy --check               检查 taxonomy.json 是否与生成结果一致，不写入；不一致时退出码为 1
+
+实现语言的取值取自 GitHub Linguist 的编程语言清单。用到的清单保存在本文件里（ORIGINAL、LINGUIST），运行时不需要网络。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+TOOL_DIR = Path(__file__).resolve().parent
+SPEC_ROOT = TOOL_DIR.parent
+TARGET = SPEC_ROOT / "taxonomy.json"
+
+SD = "Topic :: Scientific/Engineering"
+SWD = "Topic :: Software Development"
+NET = "Topic :: Internet"
+WWW = "Topic :: Internet :: WWW/HTTP"
+COM = "Topic :: Communications"
+SYS = "Topic :: System"
+TP = "Topic :: Text Processing"
+MM = "Topic :: Multimedia"
+GFX = "Topic :: Multimedia :: Graphics"
+OB = "Topic :: Office/Business"
+EDU = "Topic :: Education"
+DB = "Topic :: Database"
+
+# (id, name_zh, description, examples, [(topic_id, name_zh), ...])
+CATEGORIES = [
+    ("ai-ml", "人工智能与机器学习",
+     "机器学习与深度学习的框架和模型，以及大语言模型与智能体、计算机使用、计算机视觉、自然语言处理、语音、强化学习、模型推理等方向的库。",
+     ["scikit-learn", "torch", "transformers"], [
+         ("machine-learning", "机器学习"),
+         ("deep-learning", "深度学习"),
+         ("llm-agents", "大语言模型与智能体"),
+         ("computer-use", "计算机使用"),
+         ("computer-vision", "计算机视觉"),
+         ("natural-language-processing", "自然语言处理"),
+         ("speech", "语音"),
+         ("reinforcement-learning", "强化学习"),
+         ("model-inference", "模型推理与部署"),
+     ]),
+    ("data-science", "数据科学与计算",
+     "数值计算、统计、数据处理与可视化等以数据分析为核心的库。",
+     ["numpy", "pandas", "matplotlib"], [
+         ("numerical-computing", "数值计算"),
+         ("statistics", "统计"),
+         ("data-processing", "数据处理"),
+         ("data-visualization", "数据可视化"),
+         ("signal-processing", "信号处理"),
+         ("time-series", "时间序列"),
+         ("optimization", "优化"),
+         ("scientific-data-formats", "科学数据格式"),
+         ("notebooks", "笔记本环境"),
+     ]),
+    ("science-engineering", "科学与工程",
+     "面向数学、物理、化学、生物、天文、地理等学科，以及仿真、机器人、电子设计、航空航天等工程领域的库。",
+     ["sympy", "astropy", "biopython"], [
+         ("mathematics", "数学"),
+         ("physics", "物理"),
+         ("chemistry", "化学"),
+         ("biology", "生物"),
+         ("astronomy", "天文"),
+         ("geospatial", "地理信息"),
+         ("electronics-design", "电子设计"),
+         ("simulation", "仿真"),
+         ("robotics", "机器人"),
+         ("aerospace", "航空航天"),
+     ]),
+    ("finance-business", "金融与商业",
+     "金融与量化交易、会计与财务、电子商务和企业应用。",
+     ["yfinance", "quantlib", "trytond"], [
+         ("finance", "金融与量化交易"),
+         ("accounting", "会计与财务"),
+         ("e-commerce", "电子商务"),
+         ("enterprise", "企业应用"),
+     ]),
+    ("database", "数据库",
+     "数据库引擎、数据库驱动、对象关系映射、缓存和搜索引擎。",
+     ["sqlalchemy", "psycopg", "redis", "elasticsearch"], [
+         ("database-engine", "数据库引擎"),
+         ("database-driver", "数据库驱动"),
+         ("orm", "对象关系映射"),
+         ("caching", "缓存"),
+         ("search-engine", "搜索引擎"),
+     ]),
+    ("dev-test", "开发与测试",
+     "构建打包、测试、调试与性能分析、文档、版本控制、持续集成等软件开发工具，以及编译器与语法解析、日志、配置、序列化、语言绑定、算法与数据结构、并发与异步等基础开发库。",
+     ["pytest", "setuptools", "black", "mypy"], [
+         ("build-tools", "构建与打包"),
+         ("testing", "测试"),
+         ("debugging-profiling", "调试与性能分析"),
+         ("code-quality", "代码质量"),
+         ("documentation", "文档"),
+         ("version-control", "版本控制"),
+         ("ci-cd", "持续集成"),
+         ("compilers-parsing", "编译器与语法解析"),
+         ("logging", "日志"),
+         ("configuration", "配置"),
+         ("serialization", "序列化"),
+         ("language-bindings", "语言绑定"),
+         ("algorithms-data-structures", "算法与数据结构"),
+         ("concurrency-async", "并发与异步"),
+     ]),
+    ("web-network", "网络与 Web",
+     "Web 框架与服务器、HTTP 客户端、网页抓取、接口协议、网络编程、电子邮件、消息队列、远程访问和 WebAssembly。",
+     ["requests", "django", "fastapi", "httpx"], [
+         ("web-framework", "Web 框架"),
+         ("http-client", "HTTP 客户端"),
+         ("web-server", "Web 服务器"),
+         ("web-scraping", "网页抓取"),
+         ("api-protocols", "接口协议"),
+         ("networking", "网络编程"),
+         ("email", "电子邮件"),
+         ("message-queues", "消息队列"),
+         ("remote-access", "远程访问"),
+         ("wasm", "WebAssembly"),
+     ]),
+    ("security", "安全与隐私",
+     "密码学、认证与授权、密钥管理、漏洞扫描和隐私保护。",
+     ["cryptography", "authlib", "keyring"], [
+         ("cryptography", "密码学"),
+         ("authentication", "认证与授权"),
+         ("secrets-management", "密钥管理"),
+         ("vulnerability-scanning", "漏洞扫描"),
+         ("privacy", "隐私保护"),
+     ]),
+    ("system-cloud", "系统与云",
+     "系统接口、文件与压缩、进程管理、硬件与嵌入式、云平台、容器与虚拟化、部署运维、监控和终端。",
+     ["psutil", "boto3", "docker"], [
+         ("system-interfaces", "系统接口"),
+         ("files-compression", "文件与压缩"),
+         ("processes-concurrency", "进程与并发"),
+         ("hardware-embedded", "硬件与嵌入式"),
+         ("cloud-platform", "云平台"),
+         ("containers-virtualization", "容器与虚拟化"),
+         ("deployment-ops", "部署运维"),
+         ("monitoring", "监控"),
+         ("terminal", "终端"),
+     ]),
+    ("text-language", "文本与语言",
+     "文本处理、标记语言、编码与国际化、机器翻译和模板引擎。",
+     ["jinja2", "babel", "opencc"], [
+         ("text-processing", "文本处理"),
+         ("markup", "标记语言"),
+         ("encoding-i18n", "编码与国际化"),
+         ("machine-translation", "机器翻译"),
+         ("template-engine", "模板引擎"),
+     ]),
+    ("graphics-media", "图形与多媒体",
+     "图像处理、音频、视频、字体、三维渲染、计算机辅助设计和图形界面工具包。",
+     ["pillow", "opencv-python", "pydub"], [
+         ("image-processing", "图像处理"),
+         ("audio", "音频"),
+         ("video", "视频"),
+         ("fonts", "字体"),
+         ("3d-rendering", "三维渲染"),
+         ("cad", "计算机辅助设计"),
+         ("gui-toolkit", "图形界面工具包"),
+     ]),
+    ("games", "游戏",
+     "游戏框架和游戏开发工具。",
+     ["pygame", "arcade", "panda3d"], [
+         ("game-frameworks", "游戏框架"),
+         ("game-tools", "游戏开发工具"),
+     ]),
+    ("office", "办公与文档",
+     "文档处理、PDF、电子表格、报表打印和个人事务管理。",
+     ["python-docx", "openpyxl", "reportlab", "pypdf"], [
+         ("documents", "文档处理"),
+         ("pdf", "PDF"),
+         ("spreadsheets", "电子表格"),
+         ("reporting", "报表打印"),
+         ("personal-productivity", "个人事务管理"),
+     ]),
+    ("education", "教育",
+     "教学工具、题库与测评。",
+     ["nbgrader", "genanki"], [
+         ("teaching-tools", "教学工具"),
+         ("assessment", "题库与测评"),
+     ]),
+    ("communication", "通信与协作",
+     "即时通讯、音视频通话、社交媒体、协作与知识管理、资讯订阅。",
+     ["discord.py", "telethon", "feedparser"], [
+         ("instant-messaging", "即时通讯"),
+         ("audio-video-calls", "音视频通话"),
+         ("social-media", "社交媒体"),
+         ("collaboration", "协作与知识管理"),
+         ("feeds", "资讯订阅"),
+     ]),
+    ("other", "其他",
+     "通用工具，以及无法归入其他分类的包。",
+     ["python-dateutil", "more-itertools", "chardet"], [
+         ("utilities", "通用工具"),
+         ("unclassified", "未分类"),
+     ]),
+]
+
+# 实现语言的取值，取自 GitHub Linguist 的 lib/linguist/languages.yml（main 分支，2026-12-26 获取，
+# sha256 bd94f41e98cbba24ccd0aa4349fa785a908e0a00dafdca878b14ba3d14f2b0ef）里 type 为 programming 的语言。
+# 用到的清单保存在这里，工具运行时不读取 languages.yml。id 由名称转写而来，规则见 docs/分类词表.md。
+ORIGINAL = [
+    ("python", "Python"), ("c", "C"), ("c++", "C++"), ("rust", "Rust"),
+    ("go", "Go"), ("cython", "Cython"), ("fortran", "Fortran"), ("java", "Java"),
+    ("javascript", "JavaScript"), ("typescript", "TypeScript"), ("zig", "Zig"), ("shell", "Shell"),
+    ("assembly", "汇编"), ("other", "其他"),
+]
+
+# 其余语言，按 id 的字母序；与 ORIGINAL 重复的不再列出。
+LINGUIST = [
+    ("1c-enterprise", "1C Enterprise"), ("4d", "4D"), ("abap", "ABAP"),
+    ("abap-cds", "ABAP CDS"), ("actionscript", "ActionScript"), ("ada", "Ada"),
+    ("agda", "Agda"), ("ags-script", "AGS Script"), ("aidl", "AIDL"),
+    ("aiken", "Aiken"), ("al", "AL"), ("aleo", "Aleo"),
+    ("algol", "ALGOL"), ("alloy", "Alloy"), ("alpine-abuild", "Alpine Abuild"),
+    ("ampl", "AMPL"), ("angelscript", "AngelScript"), ("answer-set-programming", "Answer Set Programming"),
+    ("antlr", "ANTLR"), ("apex", "Apex"), ("apl", "APL"),
+    ("apollo-guidance-computer", "Apollo Guidance Computer"), ("applescript", "AppleScript"), ("arc", "Arc"),
+    ("arkts", "ArkTS"), ("arm-assembly", "ARM Assembly"), ("asl", "ASL"),
+    ("asp-net", "ASP.NET"), ("aspectj", "AspectJ"), ("asymptote", "Asymptote"),
+    ("ats", "ATS"), ("augeas", "Augeas"), ("autohotkey", "AutoHotkey"),
+    ("autoit", "AutoIt"), ("avisynth", "AviSynth"), ("awk", "Awk"),
+    ("b", "B"), ("b-formal-method", "B (Formal Method)"), ("b4x", "B4X"),
+    ("ballerina", "Ballerina"), ("baml", "BAML"), ("basic", "BASIC"),
+    ("batchfile", "Batchfile"), ("bbc-basic", "BBC BASIC"), ("beef", "Beef"),
+    ("befunge", "Befunge"), ("bend", "Bend"), ("berry", "Berry"),
+    ("bibtex-style", "BibTeX Style"), ("bicep", "Bicep"), ("bison", "Bison"),
+    ("bitbake", "BitBake"), ("blitzbasic", "BlitzBasic"), ("blitzmax", "BlitzMax"),
+    ("bluespec", "Bluespec"), ("bluespec-bh", "Bluespec BH"), ("boo", "Boo"),
+    ("boogie", "Boogie"), ("bqn", "BQN"), ("brainfuck", "Brainfuck"),
+    ("brighterscript", "BrighterScript"), ("brightscript", "Brightscript"), ("c2hs-haskell", "C2hs Haskell"),
+    ("c3", "C3"), ("cadence", "Cadence"), ("cairo", "Cairo"),
+    ("cairo-zero", "Cairo Zero"), ("cameligo", "CameLIGO"), ("cangjie", "Cangjie"),
+    ("cap-cds", "CAP CDS"), ("cap-n-proto", "Cap'n Proto"), ("carbon", "Carbon"),
+    ("cartocss", "CartoCSS"), ("cedar", "Cedar"), ("ceylon", "Ceylon"),
+    ("chapel", "Chapel"), ("charity", "Charity"), ("chuck", "ChucK"),
+    ("circom", "Circom"), ("cirru", "Cirru"), ("clarion", "Clarion"),
+    ("clarity", "Clarity"), ("classic-asp", "Classic ASP"), ("clean", "Clean"),
+    ("click", "Click"), ("clips", "CLIPS"), ("clle", "CLLE"),
+    ("clojure", "Clojure"), ("clue", "Clue"), ("cmake", "CMake"),
+    ("cobol", "COBOL"), ("codeql", "CodeQL"), ("coffeescript", "CoffeeScript"),
+    ("coldfusion", "ColdFusion"), ("coldfusion-cfc", "ColdFusion CFC"), ("common-lisp", "Common Lisp"),
+    ("common-workflow-language", "Common Workflow Language"), ("compact", "Compact"), ("component-pascal", "Component Pascal"),
+    ("cool", "Cool"), ("cql", "CQL"), ("crystal", "Crystal"),
+    ("csharp", "C#"), ("csound", "Csound"), ("csound-document", "Csound Document"),
+    ("csound-score", "Csound Score"), ("cuda", "Cuda"), ("cue", "CUE"),
+    ("curry", "Curry"), ("cweb", "CWeb"), ("cycript", "Cycript"),
+    ("cypher", "Cypher"), ("d", "D"), ("dafny", "Dafny"),
+    ("dart", "Dart"), ("daslang", "Daslang"), ("dataflex", "DataFlex"),
+    ("dataweave", "DataWeave"), ("dax", "DAX"), ("denizenscript", "DenizenScript"),
+    ("device-modeling-language", "Device Modeling Language"), ("dhall", "Dhall"), ("digital-command-language", "DIGITAL Command Language"),
+    ("dm", "DM"), ("dockerfile", "Dockerfile"), ("dogescript", "Dogescript"),
+    ("dtrace", "DTrace"), ("dune", "Dune"), ("dylan", "Dylan"),
+    ("e", "E"), ("earthly", "Earthly"), ("easycrypt", "EasyCrypt"),
+    ("ec", "eC"), ("ecl", "ECL"), ("eclipse", "ECLiPSe"),
+    ("edgeql", "EdgeQL"), ("eiffel", "Eiffel"), ("elixir", "Elixir"),
+    ("elm", "Elm"), ("elvish", "Elvish"), ("elvish-transcript", "Elvish Transcript"),
+    ("emacs-lisp", "Emacs Lisp"), ("emberscript", "EmberScript"), ("eq", "EQ"),
+    ("erlang", "Erlang"), ("euphoria", "Euphoria"), ("f", "F*"),
+    ("factor", "Factor"), ("fancy", "Fancy"), ("fantom", "Fantom"),
+    ("faust", "Faust"), ("fennel", "Fennel"), ("filebench-wml", "Filebench WML"),
+    ("filterscript", "Filterscript"), ("firrtl", "FIRRTL"), ("fish", "fish"),
+    ("flix", "Flix"), ("fluent", "Fluent"), ("flux", "FLUX"),
+    ("forth", "Forth"), ("fortran-free-form", "Fortran Free Form"), ("fpp", "FPP"),
+    ("freebasic", "FreeBASIC"), ("freemarker", "FreeMarker"), ("frege", "Frege"),
+    ("fsharp", "F#"), ("futhark", "Futhark"), ("g-code", "G-code"),
+    ("game-maker-language", "Game Maker Language"), ("gaml", "GAML"), ("gams", "GAMS"),
+    ("gap", "GAP"), ("gcc-machine-description", "GCC Machine Description"), ("gdb", "GDB"),
+    ("gdscript", "GDScript"), ("gdshader", "GDShader"), ("genero-4gl", "Genero 4gl"),
+    ("genie", "Genie"), ("genshi", "Genshi"), ("gentoo-ebuild", "Gentoo Ebuild"),
+    ("gentoo-eclass", "Gentoo Eclass"), ("gherkin", "Gherkin"), ("gleam", "Gleam"),
+    ("glimmer-js", "Glimmer JS"), ("glimmer-ts", "Glimmer TS"), ("glsl", "GLSL"),
+    ("glyph", "Glyph"), ("gno", "Gno"), ("gnuplot", "Gnuplot"),
+    ("golo", "Golo"), ("goose", "Goose"), ("gosu", "Gosu"),
+    ("grace", "Grace"), ("grammatical-framework", "Grammatical Framework"), ("groovy", "Groovy"),
+    ("groovy-server-pages", "Groovy Server Pages"), ("gsc", "GSC"), ("hack", "Hack"),
+    ("harbour", "Harbour"), ("hare", "Hare"), ("haskell", "Haskell"),
+    ("haxe", "Haxe"), ("hcl", "HCL"), ("hip", "HIP"),
+    ("hiveql", "HiveQL"), ("hlasm", "HLASM"), ("hlsl", "HLSL"),
+    ("holyc", "HolyC"), ("hoon", "hoon"), ("hurl", "Hurl"),
+    ("hy", "Hy"), ("hyphy", "HyPhy"), ("idl", "IDL"),
+    ("idris", "Idris"), ("igor-pro", "IGOR Pro"), ("il-assembly", "IL Assembly"),
+    ("imagej-macro", "ImageJ Macro"), ("imba", "Imba"), ("imhex-pattern-language", "ImHex Pattern Language"),
+    ("inform-7", "Inform 7"), ("ink", "Ink"), ("inno-setup", "Inno Setup"),
+    ("io", "Io"), ("ioke", "Ioke"), ("isabelle", "Isabelle"),
+    ("isabelle-root", "Isabelle ROOT"), ("ispc", "ISPC"), ("j", "J"),
+    ("jac", "Jac"), ("jai", "Jai"), ("janet", "Janet"),
+    ("jasmin", "Jasmin"), ("jass", "JASS"), ("java-server-pages", "Java Server Pages"),
+    ("java-template-engine", "Java Template Engine"), ("javascript-erb", "JavaScript+ERB"), ("jcl", "JCL"),
+    ("jetbrains-mps", "JetBrains MPS"), ("jflex", "JFlex"), ("jison", "Jison"),
+    ("jison-lex", "Jison Lex"), ("jolie", "Jolie"), ("jq", "jq"),
+    ("jsoniq", "JSONiq"), ("jsonnet", "Jsonnet"), ("julia", "Julia"),
+    ("julia-repl", "Julia REPL"), ("just", "Just"), ("kaitai-struct", "Kaitai Struct"),
+    ("kakounescript", "KakouneScript"), ("kcl", "KCL"), ("kerboscript", "KerboScript"),
+    ("kerml", "KerML"), ("kframework", "KFramework"), ("koka", "Koka"),
+    ("kolmafia-ash", "KoLmafia ASH"), ("kotlin", "Kotlin"), ("krl", "KRL"),
+    ("labview", "LabVIEW"), ("lambdapi", "Lambdapi"), ("langium", "Langium"),
+    ("lasso", "Lasso"), ("lean", "Lean"), ("lean-4", "Lean 4"),
+    ("leo", "Leo"), ("lex", "Lex"), ("lfe", "LFE"),
+    ("ligolang", "LigoLANG"), ("lilypond", "LilyPond"), ("limbo", "Limbo"),
+    ("linear-programming", "Linear Programming"), ("linker-script", "Linker Script"), ("liquidsoap", "Liquidsoap"),
+    ("literate-agda", "Literate Agda"), ("literate-coffeescript", "Literate CoffeeScript"), ("literate-haskell", "Literate Haskell"),
+    ("livecode-script", "LiveCode Script"), ("livescript", "LiveScript"), ("llvm", "LLVM"),
+    ("llvm-tablegen", "LLVM TableGen"), ("lobster", "Lobster"), ("logos", "Logos"),
+    ("logtalk", "Logtalk"), ("lolcode", "LOLCODE"), ("lookml", "LookML"),
+    ("loomscript", "LoomScript"), ("lsfusion", "lsFusion"), ("lsl", "LSL"),
+    ("lua", "Lua"), ("luau", "Luau"), ("lumerical-script", "Lumerical Script"),
+    ("m", "M"), ("m4", "M4"), ("m4sugar", "M4Sugar"),
+    ("macaulay2", "Macaulay2"), ("makefile", "Makefile"), ("mako", "Mako"),
+    ("maple", "Maple"), ("mathematical-programming-system", "Mathematical Programming System"), ("matlab", "MATLAB"),
+    ("max", "Max"), ("maxscript", "MAXScript"), ("mcfunction", "mcfunction"),
+    ("mercury", "Mercury"), ("meson", "Meson"), ("metafont", "METAFONT"),
+    ("metal", "Metal"), ("metapost", "MetaPost"), ("metta", "MeTTa"),
+    ("minid", "MiniD"), ("miniscript", "MiniScript"), ("minizinc", "MiniZinc"),
+    ("mint", "Mint"), ("mirah", "Mirah"), ("mirc-script", "mIRC Script"),
+    ("mlir", "MLIR"), ("modelica", "Modelica"), ("modula-2", "Modula-2"),
+    ("modula-3", "Modula-3"), ("module-management-system", "Module Management System"), ("mojo", "Mojo"),
+    ("monkey", "Monkey"), ("monkey-c", "Monkey C"), ("moocode", "Moocode"),
+    ("moonbit", "MoonBit"), ("moonscript", "MoonScript"), ("motoko", "Motoko"),
+    ("motorola-68k-assembly", "Motorola 68K Assembly"), ("move", "Move"), ("mql4", "MQL4"),
+    ("mql5", "MQL5"), ("muf", "MUF"), ("mupad", "mupad"),
+    ("myghty", "Myghty"), ("nasal", "Nasal"), ("nasl", "NASL"),
+    ("ncl", "NCL"), ("nearley", "Nearley"), ("nemerle", "Nemerle"),
+    ("nesc", "nesC"), ("netlinx", "NetLinx"), ("netlinx-erb", "NetLinx+ERB"),
+    ("netlogo", "NetLogo"), ("newlisp", "NewLisp"), ("nextflow", "Nextflow"),
+    ("nickel", "Nickel"), ("nim", "Nim"), ("nit", "Nit"),
+    ("nix", "Nix"), ("nmodl", "NMODL"), ("noir", "Noir"),
+    ("nsis", "NSIS"), ("nu", "Nu"), ("numpy", "NumPy"),
+    ("nushell", "Nushell"), ("nwscript", "NWScript"), ("oberon", "Oberon"),
+    ("objective-c", "Objective-C"), ("objective-cpp", "Objective-C++"), ("objective-j", "Objective-J"),
+    ("objectscript", "ObjectScript"), ("ocaml", "OCaml"), ("odin", "Odin"),
+    ("omgrofl", "Omgrofl"), ("omnetpp-msg", "OMNeT++ MSG"), ("omnetpp-ned", "OMNeT++ NED"),
+    ("ooc", "ooc"), ("opa", "Opa"), ("opal", "Opal"),
+    ("open-policy-agent", "Open Policy Agent"), ("opencl", "OpenCL"), ("openedge-abl", "OpenEdge ABL"),
+    ("openqasm", "OpenQASM"), ("openrc-runscript", "OpenRC runscript"), ("openscad", "OpenSCAD"),
+    ("overpassql", "OverpassQL"), ("overpy", "OverPy"), ("ox", "Ox"),
+    ("oxygene", "Oxygene"), ("oz", "Oz"), ("p4", "P4"),
+    ("pact", "Pact"), ("pan", "Pan"), ("papyrus", "Papyrus"),
+    ("parrot", "Parrot"), ("parrot-assembly", "Parrot Assembly"), ("parrot-internal-representation", "Parrot Internal Representation"),
+    ("pascal", "Pascal"), ("pawn", "Pawn"), ("pddl", "PDDL"),
+    ("peg-js", "PEG.js"), ("pep8", "Pep8"), ("perl", "Perl"),
+    ("php", "PHP"), ("picolisp", "PicoLisp"), ("piglatin", "PigLatin"),
+    ("pike", "Pike"), ("pkl", "Pkl"), ("pl-i", "PL/I"),
+    ("plpgsql", "PLpgSQL"), ("plsql", "PLSQL"), ("pogoscript", "PogoScript"),
+    ("polar", "Polar"), ("pony", "Pony"), ("portugol", "Portugol"),
+    ("pov-ray-sdl", "POV-Ray SDL"), ("power-query", "Power Query"), ("powerbuilder", "PowerBuilder"),
+    ("powershell", "PowerShell"), ("praat", "Praat"), ("pro-c", "Pro*C"),
+    ("processing", "Processing"), ("procfile", "Procfile"), ("prolog", "Prolog"),
+    ("promela", "Promela"), ("propeller-spin", "Propeller Spin"), ("puppet", "Puppet"),
+    ("purebasic", "PureBasic"), ("purescript", "PureScript"), ("pyret", "Pyret"),
+    ("python-console", "Python console"), ("q", "q"), ("qmake", "QMake"),
+    ("qml", "QML"), ("qsharp", "Q#"), ("qt-script", "Qt Script"),
+    ("quake", "Quake"), ("quakec", "QuakeC"), ("quickbasic", "QuickBASIC"),
+    ("quint", "Quint"), ("r", "R"), ("racket", "Racket"),
+    ("ragel", "Ragel"), ("raku", "Raku"), ("rascal", "Rascal"),
+    ("rascript", "RAScript"), ("realbasic", "REALbasic"), ("reason", "Reason"),
+    ("reasonligo", "ReasonLIGO"), ("rebol", "Rebol"), ("red", "Red"),
+    ("redcode", "Redcode"), ("redscript", "Redscript"), ("ren-py", "Ren'Py"),
+    ("renderscript", "RenderScript"), ("rescript", "ReScript"), ("rexx", "REXX"),
+    ("rez", "Rez"), ("rhai", "Rhai"), ("ring", "Ring"),
+    ("robotframework", "RobotFramework"), ("roc", "Roc"), ("rocq-prover", "Rocq Prover"),
+    ("rouge", "Rouge"), ("routeros-script", "RouterOS Script"), ("rpc", "RPC"),
+    ("rpgle", "RPGLE"), ("ruby", "Ruby"), ("sage", "Sage"),
+    ("sail", "Sail"), ("salt", "Salt"), ("sas", "SAS"),
+    ("scala", "Scala"), ("scenic", "Scenic"), ("scheme", "Scheme"),
+    ("scilab", "Scilab"), ("sed", "sed"), ("self", "Self"),
+    ("shaderlab", "ShaderLab"), ("shellsession", "ShellSession"), ("shen", "Shen"),
+    ("sieve", "Sieve"), ("singularity", "Singularity"), ("sip", "SIP"),
+    ("skip", "Skip"), ("skript", "Skript"), ("slang", "Slang"),
+    ("slash", "Slash"), ("slice", "Slice"), ("smali", "Smali"),
+    ("smalltalk", "Smalltalk"), ("smarty", "Smarty"), ("smithy", "Smithy"),
+    ("smpl", "SmPL"), ("smt", "SMT"), ("snakemake", "Snakemake"),
+    ("solidity", "Solidity"), ("sourcepawn", "SourcePawn"), ("sqf", "SQF"),
+    ("sqlpl", "SQLPL"), ("squirrel", "Squirrel"), ("stan", "Stan"),
+    ("standard-ml", "Standard ML"), ("starlark", "Starlark"), ("stata", "Stata"),
+    ("supercollider", "SuperCollider"), ("surrealql", "SurrealQL"), ("sway", "Sway"),
+    ("swift", "Swift"), ("swig", "SWIG"), ("sysml", "SysML"),
+    ("systemverilog", "SystemVerilog"), ("tact", "Tact"), ("talon", "Talon"),
+    ("tape", "Tape"), ("tcl", "Tcl"), ("tcsh", "Tcsh"),
+    ("teal", "Teal"), ("terra", "Terra"), ("thrift", "Thrift"),
+    ("ti-program", "TI Program"), ("tl-verilog", "TL-Verilog"), ("tla", "TLA"),
+    ("toit", "Toit"), ("tolk", "Tolk"), ("tsql", "TSQL"),
+    ("tsrx", "TSRX"), ("tsx", "TSX"), ("turing", "Turing"),
+    ("txl", "TXL"), ("typespec", "TypeSpec"), ("typst", "Typst"),
+    ("ucode", "ucode"), ("uiua", "Uiua"), ("unified-parallel-c", "Unified Parallel C"),
+    ("unix-assembly", "Unix Assembly"), ("uno", "Uno"), ("unrealscript", "UnrealScript"),
+    ("untyped-plutus-core", "Untyped Plutus Core"), ("urweb", "UrWeb"), ("v", "V"),
+    ("vala", "Vala"), ("vba", "VBA"), ("vbscript", "VBScript"),
+    ("vcl", "VCL"), ("verilog", "Verilog"), ("verse", "Verse"),
+    ("veryl", "Veryl"), ("vhdl", "VHDL"), ("vim-script", "Vim script"),
+    ("vim9-script", "Vim9 Script"), ("visual-basic-6-0", "Visual Basic 6.0"), ("visual-basic-net", "Visual Basic .NET"),
+    ("volt", "Volt"), ("vyper", "Vyper"), ("wdl", "WDL"),
+    ("webassembly", "WebAssembly"), ("webidl", "WebIDL"), ("wesl", "WESL"),
+    ("wgsl", "WGSL"), ("whiley", "Whiley"), ("wisp", "wisp"),
+    ("witcher-script", "Witcher Script"), ("wolfram-language", "Wolfram Language"), ("wollok", "Wollok"),
+    ("wren", "Wren"), ("x10", "X10"), ("xbase", "xBase"),
+    ("xc", "XC"), ("xmake", "Xmake"), ("xojo", "Xojo"),
+    ("xonsh", "Xonsh"), ("xproc", "XProc"), ("xquery", "XQuery"),
+    ("xs", "XS"), ("xslt", "XSLT"), ("xtend", "Xtend"),
+    ("yacc", "Yacc"), ("yara", "YARA"), ("yul", "Yul"),
+    ("zap", "ZAP"), ("zeek", "Zeek"), ("zenscript", "ZenScript"),
+    ("zephir", "Zephir"), ("zil", "ZIL"), ("zimpl", "Zimpl"),
+]
+
+FACETS = {
+    "role": ("角色", "包在软件中扮演的角色。", [
+        ("library", "库"), ("application", "应用程序"), ("plugin", "插件"),
+        ("framework", "框架"), ("tool", "工具"), ("runtime", "运行时"),
+    ]),
+    "interface": ("使用方式", "使用者以什么方式使用这个包。", [
+        ("library", "库"), ("cli", "命令行"), ("gui", "图形界面"),
+        ("web-service", "Web 服务"), ("daemon", "后台服务"),
+    ]),
+    "audience": ("适用人群", "适用人群的取值，所有生态共用；与 PyPI 的 Intended Audience 分类器对应，不含 Religion。", [
+        ("Customer Service", "客户服务"), ("Developers", "开发者"),
+        ("Education", "教育"), ("End Users/Desktop", "最终用户（桌面）"),
+        ("Financial and Insurance Industry", "金融与保险行业"),
+        ("Healthcare Industry", "医疗卫生行业"),
+        ("Information Technology", "信息技术"), ("Legal Industry", "法律行业"),
+        ("Manufacturing", "制造业"), ("Other Audience", "其他人群"),
+        ("Science/Research", "科学研究"),
+        ("System Administrators", "系统管理员"),
+        ("Telecommunications Industry", "电信行业"),
+    ]),
+    # 实现语言：前 14 个的 id 是固定的；其余是 LINGUIST，按 id 的字母序。
+    "languages": ("实现语言",
+                  "包的主要实现语言。取自 GitHub Linguist 的编程语言清单，id 由语言名称转写而来；"
+                  "other 表示清单之外的语言。", ORIGINAL + LINGUIST),
+}
+
+P_LEAF, P_REQ, P_KW = 100, 50, 40
+# 上级分类器只说明大致范围，排在关键词之后。
+P_PARENT = {3: 30, 2: 20, 1: 10}
+
+# 每条规则：(id, priority, description, match, result)。match 是 {信号: [写法…]}，result 是 {category, topics}。
+Rule = Tuple[str, int, str, Dict[str, List[str]], Dict[str, List[str]]]
+RULES: List[Rule] = []
+
+
+def cl(slug, classifiers, category, topics, description, priority=P_LEAF):
+    RULES.append(("py-cl-" + slug, priority, description, {"classifiers": classifiers},
+                  {"category": category, "topics": topics}))
+
+
+def req(slug, requires, category, topics, description, priority=P_REQ):
+    RULES.append(("py-req-" + slug, priority, description, {"requires": requires},
+                  {"category": category, "topics": topics}))
+
+
+def kw(slug, keywords, category, topics, description, priority=P_KW):
+    RULES.append(("py-kw-" + slug, priority, description, {"keywords": keywords},
+                  {"category": category, "topics": topics}))
+
+
+# ---- 上游分类器：具体分类器（优先级 100） ----
+cl("artificial-intelligence", [SD + " :: Artificial Intelligence"], "ai-ml", ["machine-learning"],
+   "上游声明为人工智能。")
+cl("artificial-neural-networks", [SD + " :: Artificial Neural Networks"], "ai-ml", ["deep-learning"],
+   "上游声明为人工神经网络。")
+cl("image-recognition", [SD + " :: Image Recognition"], "ai-ml", ["computer-vision"],
+   "上游声明为图像识别。")
+cl("linguistic", [TP + " :: Linguistic"], "ai-ml", ["natural-language-processing"],
+   "上游声明为语言处理。")
+cl("visualization", [SD + " :: Visualization"], "data-science", ["data-visualization"],
+   "上游声明为科学可视化。")
+cl("information-analysis", [SD + " :: Information Analysis"], "data-science", ["data-processing"],
+   "上游声明为信息分析。")
+cl("mathematics", [SD + " :: Mathematics"], "science-engineering", ["mathematics"],
+   "上游声明为数学。")
+cl("physics", [SD + " :: Physics"], "science-engineering", ["physics"], "上游声明为物理。")
+cl("chemistry", [SD + " :: Chemistry"], "science-engineering", ["chemistry"], "上游声明为化学。")
+cl("astronomy", [SD + " :: Astronomy"], "science-engineering", ["astronomy"], "上游声明为天文。")
+cl("bio-informatics", [SD + " :: Bio-Informatics"], "science-engineering", ["biology"],
+   "上游声明为生物信息学。")
+cl("computational-biology", [SD + " :: Computational Biology"], "science-engineering", ["biology"],
+   "上游声明为计算生物学。")
+cl("gis", [SD + " :: GIS"], "science-engineering", ["geospatial"], "上游声明为地理信息系统。")
+cl("eda", [SD + " :: Electronic Design Automation (EDA)"], "science-engineering",
+   ["electronics-design"], "上游声明为电子设计自动化。")
+cl("instrument-control", [SD + " :: Instrument Control"], "science-engineering",
+   ["electronics-design"], "上游声明为仪器控制。")
+cl("simulations", [SD + " :: Simulations"], "science-engineering", ["simulation"],
+   "上游声明为仿真。")
+cl("robotics", [SD + " :: Robotics"], "science-engineering", ["robotics"], "上游声明为机器人。")
+cl("atmospheric-science", [SD + " :: Atmospheric Science"], "science-engineering", [],
+   "上游声明为大气科学。")
+cl("medical-science", [SD + " :: Medical Science Apps."], "science-engineering", [],
+   "上游声明为医学应用。")
+cl("image-processing", [SD + " :: Image Processing"], "graphics-media", ["image-processing"],
+   "上游声明为图像处理。")
+cl("human-machine-interfaces", [SD + " :: Human Machine Interfaces"], "graphics-media",
+   ["gui-toolkit"], "上游声明为人机界面。")
+cl("protocol-translator", [SD + " :: Interface Engine/Protocol Translator"], "web-network",
+   ["api-protocols"], "上游声明为协议转换。")
+
+cl("accounting", [OB + " :: Financial :: Accounting"], "finance-business", ["accounting"],
+   "上游声明为会计。")
+cl("financial", [OB + " :: Financial"], "finance-business", ["finance"], "上游声明为金融。")
+cl("enterprise", [OB + " :: Enterprise"], "finance-business", ["enterprise"], "上游声明为企业应用。")
+
+cl("database-engines", [DB + " :: Database Engines/Servers"], "database", ["database-engine"],
+   "上游声明为数据库引擎或服务器。")
+cl("database-front-ends", [DB + " :: Front-Ends"], "database", ["orm"],
+   "上游声明为数据库前端。")
+cl("indexing", [TP + " :: Indexing"], "database", ["search-engine"], "上游声明为索引。")
+
+cl("build-tools", [SWD + " :: Build Tools"], "dev-test", ["build-tools"], "上游声明为构建工具。")
+cl("code-generators", [SWD + " :: Code Generators"], "dev-test", ["build-tools"],
+   "上游声明为代码生成。")
+cl("pre-processors", [SWD + " :: Pre-processors"], "dev-test", ["build-tools"],
+   "上游声明为预处理器。")
+cl("testing", [SWD + " :: Testing"], "dev-test", ["testing"], "上游声明为测试，含 BDD、Mock、测试运行器等。")
+cl("debuggers", [SWD + " :: Debuggers"], "dev-test", ["debugging-profiling"], "上游声明为调试器。")
+cl("benchmarking", [SYS + " :: Benchmarking"], "dev-test", ["debugging-profiling"],
+   "上游声明为性能测试。")
+cl("quality-assurance", [SWD + " :: Quality Assurance"], "dev-test", ["code-quality"],
+   "上游声明为质量保证。")
+cl("documentation", [SWD + " :: Documentation"], "dev-test", ["documentation"],
+   "上游声明为软件开发文档。")
+cl("topic-documentation", ["Topic :: Documentation"], "dev-test", ["documentation"],
+   "上游声明为文档。")
+cl("text-editors-documentation", ["Topic :: Text Editors :: Documentation"], "dev-test",
+   ["documentation"], "上游声明为文档编辑。")
+cl("version-control", [SWD + " :: Version Control"], "dev-test", ["version-control"],
+   "上游声明为版本控制。")
+cl("compilers", [SWD + " :: Compilers"], "dev-test", ["compilers-parsing"], "上游声明为编译器。")
+cl("interpreters", [SWD + " :: Interpreters"], "dev-test", ["compilers-parsing"],
+   "上游声明为解释器。")
+cl("parsing", [SWD + " :: Parsing"], "dev-test", ["compilers-parsing"], "上游声明为语法解析。")
+cl("language-libraries", [SWD + " :: Libraries :: Java Libraries",
+                          SWD + " :: Libraries :: Perl Modules",
+                          SWD + " :: Libraries :: PHP Classes",
+                          SWD + " :: Libraries :: Ruby Modules",
+                          SWD + " :: Libraries :: Tcl/Tk"],
+   "dev-test", ["language-bindings"], "上游声明为其他语言的库绑定。")
+cl("logging", [SYS + " :: Logging"], "dev-test", ["logging"], "上游声明为日志。")
+
+cl("wsgi-application", [WWW + " :: WSGI :: Application"], "web-network", ["web-framework"],
+   "上游声明为 WSGI 应用。")
+cl("wsgi-middleware", [WWW + " :: WSGI :: Middleware"], "web-network", ["web-framework"],
+   "上游声明为 WSGI 中间件。")
+cl("wsgi-server", [WWW + " :: WSGI :: Server", WWW + " :: HTTP Servers"], "web-network",
+   ["web-server"], "上游声明为 WSGI 或 HTTP 服务器。")
+cl("dynamic-content", [WWW + " :: Dynamic Content", WWW + " :: Session"], "web-network",
+   ["web-framework"], "上游声明为动态内容或会话。")
+cl("browsers", [WWW + " :: Browsers"], "web-network", ["web-scraping"], "上游声明为浏览器相关。")
+cl("dns", [NET + " :: Name Servers (DNS)"], "web-network", ["networking"], "上游声明为域名解析。")
+cl("proxy-servers", [NET + " :: Proxy Servers"], "web-network", ["networking"], "上游声明为代理。")
+cl("ftp", [NET + " :: File Transfer Protocol (FTP)"], "web-network", ["networking"],
+   "上游声明为文件传输。")
+cl("networking", [SYS + " :: Networking"], "web-network", ["networking"], "上游声明为网络编程。")
+cl("email", [COM + " :: Email"], "web-network", ["email"], "上游声明为电子邮件。")
+cl("xmpp", [NET + " :: XMPP"], "communication", ["instant-messaging"], "上游声明为 XMPP。")
+
+cl("cryptography", ["Topic :: Security :: Cryptography"], "security", ["cryptography"],
+   "上游声明为密码学。")
+
+cl("archiving", [SYS + " :: Archiving"], "system-cloud", ["files-compression"],
+   "上游声明为归档或备份。")
+cl("filesystems", [SYS + " :: Filesystems"], "system-cloud", ["files-compression"],
+   "上游声明为文件系统。")
+cl("file-managers", ["Topic :: Desktop Environment :: File Managers"], "system-cloud",
+   ["files-compression"], "上游声明为文件管理器。")
+cl("boot", [SYS + " :: Boot"], "system-cloud", ["deployment-ops"], "上游声明为系统启动。")
+cl("installation-setup", [SYS + " :: Installation/Setup"], "system-cloud", ["deployment-ops"],
+   "上游声明为安装配置。")
+cl("systems-administration", [SYS + " :: Systems Administration"], "system-cloud",
+   ["deployment-ops"], "上游声明为系统管理。")
+cl("clustering", [SYS + " :: Clustering", SYS + " :: Emulators"], "system-cloud",
+   ["containers-virtualization"], "上游声明为集群或模拟器。")
+cl("distributed-computing", [SYS + " :: Distributed Computing"], "system-cloud", ["cloud-platform"],
+   "上游声明为分布式计算。")
+cl("hardware", [SYS + " :: Hardware", SYS + " :: Power (UPS)"], "system-cloud",
+   ["hardware-embedded"], "上游声明为硬件。")
+cl("home-automation", ["Topic :: Home Automation"], "system-cloud", ["hardware-embedded"],
+   "上游声明为家庭自动化。")
+cl("embedded-software", [SWD + " :: Embedded Software"], "system-cloud", ["hardware-embedded"],
+   "上游声明为嵌入式软件。")
+cl("monitoring", [SYS + " :: Monitoring", NET + " :: Log Analysis"], "system-cloud", ["monitoring"],
+   "上游声明为监控或日志分析。")
+cl("operating-system", [SYS + " :: Operating System"], "system-cloud", ["system-interfaces"],
+   "上游声明为操作系统。")
+cl("shells", [SYS + " :: Shells", "Topic :: Terminals"], "system-cloud", ["terminal"],
+   "上游声明为终端。")
+cl("markup", [TP + " :: Markup"], "text-language", ["markup"], "上游声明为标记语言处理。")
+cl("text-processing-general", [TP + " :: General", TP + " :: Filters"], "text-language",
+   ["text-processing"], "上游声明为通用文本处理。")
+cl("localization", [SWD + " :: Localization", SWD + " :: Internationalization"], "text-language",
+   ["encoding-i18n"], "上游声明为本地化或国际化。")
+cl("fonts", [TP + " :: Fonts"], "graphics-media", ["fonts"], "上游声明为字体。")
+
+cl("graphics-capture", [GFX + " :: Capture", GFX + " :: Conversion", GFX + " :: Editors",
+                        GFX + " :: Filters"], "graphics-media", ["image-processing"],
+   "上游声明为图像采集、转换、编辑或过滤。")
+cl("graphics-3d", [GFX + " :: 3D Modeling", GFX + " :: 3D Animation", GFX + " :: 3D Rendering"],
+   "graphics-media", ["3d-rendering"], "上游声明为三维建模、动画或渲染。")
+cl("sound-audio", [MM + " :: Sound/Audio"], "graphics-media", ["audio"], "上游声明为音频。")
+cl("video", [MM + " :: Video"], "graphics-media", ["video"], "上游声明为视频。")
+cl("user-interfaces", [SWD + " :: User Interfaces", SWD + " :: Widget Sets"], "graphics-media",
+   ["gui-toolkit"], "上游声明为用户界面或控件集。")
+
+cl("game-engines", ["Topic :: Games/Entertainment :: Game Engines"], "games", ["game-frameworks"],
+   "上游声明为游戏引擎。")
+cl("printing", ["Topic :: Printing"], "office", ["reporting"], "上游声明为打印。")
+cl("education-testing", [EDU + " :: Testing"], "education", ["assessment"], "上游声明为测评。")
+cl("education-cai", [EDU + " :: Computer Aided Instruction (CAI)"], "education", ["teaching-tools"],
+   "上游声明为计算机辅助教学。")
+cl("chat", [COM + " :: Chat"], "communication", ["instant-messaging"], "上游声明为聊天。")
+cl("conferencing", [COM + " :: Conferencing", COM + " :: Telephony"], "communication",
+   ["audio-video-calls"], "上游声明为会议或电话。")
+cl("usenet-news", [COM + " :: Usenet News"], "communication", ["feeds"], "上游声明为新闻组。")
+
+# ---- 上游分类器：上级分类器（优先级 30 以下，只在没有更具体的信号时生效） ----
+cl("scientific-engineering", [SD], "data-science", ["numerical-computing"],
+   "上游只声明了科学与工程，没有更具体的方向。", P_PARENT[3])
+cl("office-business", [OB], "finance-business", ["enterprise"], "上游只声明了办公与商业。", P_PARENT[3])
+cl("database", [DB], "database", ["database-engine"], "上游只声明了数据库。", P_PARENT[3])
+cl("software-development", [SWD], "dev-test", [], "上游只声明了软件开发。", P_PARENT[3])
+cl("www-http", [WWW], "web-network", [], "上游只声明了 WWW/HTTP。", P_PARENT[3])
+cl("internet", [NET], "web-network", ["networking"], "上游只声明了互联网。", P_PARENT[3])
+cl("security", ["Topic :: Security"], "security", [], "上游只声明了安全。", P_PARENT[3])
+cl("system", [SYS], "system-cloud", ["system-interfaces"], "上游只声明了系统。", P_PARENT[3])
+cl("text-processing", [TP], "text-language", ["text-processing"], "上游只声明了文本处理。", P_PARENT[3])
+cl("communications", [COM], "communication", [], "上游只声明了通信。", P_PARENT[3])
+cl("games-entertainment", ["Topic :: Games/Entertainment"], "games", [],
+   "上游只声明了游戏与娱乐。", P_PARENT[3])
+cl("education", [EDU], "education", ["teaching-tools"], "上游只声明了教育。", P_PARENT[3])
+cl("graphics", [GFX], "graphics-media", ["image-processing"], "上游只声明了图形。", P_PARENT[2])
+cl("multimedia", [MM], "graphics-media", [], "上游只声明了多媒体。", P_PARENT[2])
+cl("artistic-software", ["Topic :: Artistic Software"], "graphics-media", [],
+   "上游声明为艺术软件。", P_PARENT[2])
+cl("utilities", ["Topic :: Utilities"], "other", ["utilities"], "上游声明为实用工具。", P_PARENT[1])
+
+# ---- 运行时依赖（优先级 50） ----
+req("deep-learning-frameworks", ["torch", "tensorflow", "keras", "jax", "flax", "paddlepaddle", "mxnet"],
+    "ai-ml", ["deep-learning"], "依赖深度学习框架。")
+req("llm", ["transformers", "langchain", "langchain-core", "openai", "anthropic", "llama-index",
+           "dashscope", "zhipuai", "crewai"], "ai-ml", ["llm-agents"], "依赖大语言模型库。")
+req("model-inference", ["onnxruntime", "tensorrt", "openvino", "tflite-runtime"], "ai-ml",
+    ["model-inference"], "依赖模型推理引擎。")
+req("computer-vision", ["opencv-python", "opencv-python-headless"], "ai-ml", ["computer-vision"],
+    "依赖 OpenCV。")
+req("numpy", ["numpy"], "data-science", ["numerical-computing"], "依赖 NumPy。")
+req("scipy", ["scipy"], "data-science", ["numerical-computing"], "依赖 SciPy。")
+req("dataframe", ["pandas", "polars"], "data-science", ["data-processing"], "依赖数据框库。")
+req("plotting", ["matplotlib", "plotly", "bokeh"], "data-science", ["data-visualization"],
+    "依赖绘图库。")
+req("pillow", ["pillow"], "graphics-media", ["image-processing"], "依赖 Pillow。")
+req("web-frameworks", ["django", "flask", "fastapi", "starlette", "tornado", "pyramid", "aiohttp",
+                       "sanic", "quart", "bottle", "litestar"], "web-network", ["web-framework"],
+    "依赖 Web 框架，多为该框架的扩展。")
+req("orm", ["sqlalchemy", "peewee", "tortoise-orm", "pony"], "database", ["orm"], "依赖对象关系映射库。")
+req("database-drivers", ["psycopg", "psycopg2", "psycopg2-binary", "pymysql", "mysqlclient", "asyncpg",
+                         "pyodbc", "pymongo", "redis", "pymssql"], "database", ["database-driver"],
+    "依赖数据库驱动。")
+req("testing", ["pytest", "hypothesis", "testtools"], "dev-test", ["testing"], "依赖测试框架。")
+req("sphinx", ["sphinx"], "dev-test", ["documentation"], "依赖 Sphinx，多为文档扩展。")
+req("remote-access", ["paramiko", "asyncssh", "fabric", "pexpect"], "web-network", ["remote-access"],
+    "依赖远程连接库。")
+req("message-queues", ["pika", "aio-pika", "kombu", "amqp", "pyzmq", "nats-py"], "web-network",
+    ["message-queues"], "依赖消息队列客户端。")
+req("feedparser", ["feedparser"], "communication", ["feeds"], "依赖 feedparser。")
+
+# ---- 关键词（优先级 40，整词匹配，不区分大小写；同级按数组顺序，靠前者胜出） ----
+kw("machine-learning", ["machine learning", "ml", "sklearn", "scikit", "gradient boosting", "xgboost",
+                        "lightgbm"], "ai-ml", ["machine-learning"], "关键词指向机器学习。")
+kw("deep-learning", ["deep learning", "neural network", "neural networks", "cnn", "rnn", "lstm",
+                     "transformer"], "ai-ml", ["deep-learning"], "关键词指向深度学习。")
+kw("llm-agents", ["llm", "llms", "agent", "agents", "rag", "langchain", "prompt", "gpt", "chatbot"],
+   "ai-ml", ["llm-agents"], "关键词指向大语言模型与智能体。")
+kw("computer-use", ["computer use", "gui agent", "gui agents", "os agent", "desktop agent",
+                    "screen control"], "ai-ml", ["computer-use"],
+   "关键词指向计算机使用：让模型操作电脑界面。")
+kw("computer-vision", ["computer vision", "image recognition", "object detection", "face recognition",
+                       "yolo", "opencv", "segmentation"], "ai-ml", ["computer-vision"],
+   "关键词指向计算机视觉。")
+kw("nlp", ["nlp", "natural language", "tokenization", "tokenizer", "word embeddings", "stemming",
+           "pos tagging"], "ai-ml", ["natural-language-processing"], "关键词指向自然语言处理。")
+kw("speech", ["speech", "asr", "tts", "voice", "speaker", "speech recognition"], "ai-ml", ["speech"],
+   "关键词指向语音。")
+kw("reinforcement-learning", ["reinforcement learning", "policy gradient", "q-learning", "dqn"],
+   "ai-ml", ["reinforcement-learning"], "关键词指向强化学习。")
+kw("model-inference", ["inference", "onnx", "tensorrt", "quantization", "openvino", "tflite",
+                       "model serving"], "ai-ml", ["model-inference"], "关键词指向模型推理与部署。")
+kw("numerical-computing", ["numerical", "linear algebra", "matrix", "array", "numpy",
+                           "scientific computing", "lapack", "fft"], "data-science",
+   ["numerical-computing"], "关键词指向数值计算。")
+kw("statistics", ["statistics", "statistical", "bayesian", "hypothesis testing", "regression",
+                  "probability"], "data-science", ["statistics"], "关键词指向统计。")
+kw("data-processing", ["dataframe", "etl", "data pipeline", "data processing", "pandas",
+                       "data cleaning", "data wrangling"], "data-science", ["data-processing"],
+   "关键词指向数据处理。")
+kw("data-visualization", ["visualization", "plotting", "plot", "plots", "chart", "charts", "graphing",
+                          "dashboard"], "data-science", ["data-visualization"], "关键词指向数据可视化。")
+kw("signal-processing", ["signal processing", "dsp", "fourier", "wavelet", "spectrum", "filtering"],
+   "data-science", ["signal-processing"], "关键词指向信号处理。")
+kw("time-series", ["time series", "timeseries", "forecasting"], "data-science", ["time-series"],
+   "关键词指向时间序列。")
+kw("optimization", ["optimization", "optimisation", "optimizer", "solver", "linear programming",
+                    "convex", "milp"], "data-science", ["optimization"], "关键词指向优化。")
+kw("scientific-data-formats", ["hdf5", "netcdf", "fits", "parquet", "zarr"], "data-science",
+   ["scientific-data-formats"], "关键词指向科学数据格式。")
+kw("notebooks", ["jupyter", "notebook", "notebooks", "ipython"], "data-science", ["notebooks"],
+   "关键词指向笔记本环境。")
+kw("mathematics", ["mathematics", "math", "algebra", "symbolic", "calculus", "geometry",
+                   "number theory", "combinatorics"], "science-engineering", ["mathematics"],
+   "关键词指向数学。")
+kw("physics", ["physics", "quantum", "mechanics", "relativity", "particle"], "science-engineering",
+   ["physics"], "关键词指向物理。")
+kw("chemistry", ["chemistry", "cheminformatics", "molecular", "molecule"], "science-engineering",
+   ["chemistry"], "关键词指向化学。")
+kw("biology", ["biology", "bioinformatics", "genomics", "sequencing", "protein", "dna"],
+   "science-engineering", ["biology"], "关键词指向生物。")
+kw("astronomy", ["astronomy", "telescope", "celestial", "cosmology"], "science-engineering",
+   ["astronomy"], "关键词指向天文。")
+kw("geospatial", ["gis", "geospatial", "geo", "map", "mapping", "shapefile"], "science-engineering",
+   ["geospatial"], "关键词指向地理信息。")
+kw("electronics-design", ["eda", "pcb", "circuit", "fpga", "verilog", "vhdl"], "science-engineering",
+   ["electronics-design"], "关键词指向电子设计。")
+kw("simulation", ["simulation", "simulator", "monte carlo", "finite element"], "science-engineering",
+   ["simulation"], "关键词指向仿真。")
+kw("robotics", ["robotics", "robot", "ros", "motion planning", "kinematics"], "science-engineering",
+   ["robotics"], "关键词指向机器人。")
+kw("aerospace", ["aerospace", "satellite", "orbital", "orbit", "spacecraft"], "science-engineering",
+   ["aerospace"], "关键词指向航空航天。")
+kw("finance", ["finance", "financial", "trading", "quant", "quantitative", "stock", "portfolio",
+               "backtesting"], "finance-business", ["finance"], "关键词指向金融与量化交易。")
+kw("accounting", ["accounting", "bookkeeping", "ledger", "invoice", "payroll"], "finance-business",
+   ["accounting"], "关键词指向会计与财务。")
+kw("e-commerce", ["ecommerce", "e-commerce", "payment", "checkout", "storefront"], "finance-business",
+   ["e-commerce"], "关键词指向电子商务。")
+kw("enterprise", ["erp", "crm", "bpm"], "finance-business", ["enterprise"], "关键词指向企业应用。")
+kw("database-engine", ["database", "dbms", "key-value store", "embedded database"], "database",
+   ["database-engine"], "关键词指向数据库引擎。")
+kw("database-driver", ["database driver", "db driver", "client library"], "database",
+   ["database-driver"], "关键词指向数据库驱动。")
+kw("orm", ["orm", "object relational mapper"], "database", ["orm"], "关键词指向对象关系映射。")
+kw("caching", ["cache", "caching", "lru", "memoization"], "database", ["caching"], "关键词指向缓存。")
+kw("search-engine", ["search engine", "full-text search", "elasticsearch", "lucene"], "database",
+   ["search-engine"], "关键词指向搜索引擎。")
+kw("build-tools", ["build", "packaging", "wheel", "sdist", "setuptools", "cmake", "build system"],
+   "dev-test", ["build-tools"], "关键词指向构建与打包。")
+kw("testing", ["testing", "test", "tests", "unittest", "mock", "assertion", "coverage", "fuzzing"],
+   "dev-test", ["testing"], "关键词指向测试。")
+kw("debugging-profiling", ["debugger", "debugging", "profiling", "profiler", "tracer",
+                           "benchmark"], "dev-test", ["debugging-profiling"], "关键词指向调试与性能分析。")
+kw("code-quality", ["lint", "linter", "linting", "code quality", "static analysis", "formatter",
+                    "type checker"], "dev-test", ["code-quality"], "关键词指向代码质量。")
+kw("documentation", ["documentation", "docs", "docstring", "sphinx"], "dev-test", ["documentation"],
+   "关键词指向文档。")
+kw("version-control", ["git", "vcs", "mercurial", "version control"], "dev-test", ["version-control"],
+   "关键词指向版本控制。")
+kw("ci-cd", ["ci", "continuous integration", "continuous deployment", "pipeline",
+             "github actions"], "dev-test", ["ci-cd"], "关键词指向持续集成。")
+kw("compilers-parsing", ["compiler", "parser", "parsing", "grammar", "ast", "lexer", "transpiler",
+                         "interpreter"], "dev-test", ["compilers-parsing"], "关键词指向编译器与语法解析。")
+kw("logging", ["logging", "logger"], "dev-test", ["logging"], "关键词指向日志。")
+kw("configuration", ["configuration", "config", "settings"], "dev-test", ["configuration"],
+   "关键词指向配置。")
+kw("serialization", ["serialization", "serializer", "deserialization", "json", "msgpack"],
+   "dev-test", ["serialization"], "关键词指向序列化。")
+kw("language-bindings", ["bindings", "ffi", "ctypes", "cffi", "wrapper"], "dev-test",
+   ["language-bindings"], "关键词指向语言绑定。")
+kw("algorithms-data-structures", ["algorithm", "algorithms", "data structure", "data structures",
+                                  "sorting"], "dev-test", ["algorithms-data-structures"],
+   "关键词指向算法与数据结构。")
+kw("concurrency-async", ["async", "asyncio", "concurrency", "concurrent", "threading", "coroutine"],
+   "dev-test", ["concurrency-async"], "关键词指向并发与异步。")
+kw("web-framework", ["web framework", "wsgi", "asgi", "routing"], "web-network", ["web-framework"],
+   "关键词指向 Web 框架。")
+kw("http-client", ["http client", "http", "requests"], "web-network", ["http-client"],
+   "关键词指向 HTTP 客户端。")
+kw("web-server", ["http server", "web server"], "web-network", ["web-server"],
+   "关键词指向 Web 服务器。")
+kw("web-scraping", ["scraping", "scraper", "crawling", "crawler", "spider", "selenium"],
+   "web-network", ["web-scraping"], "关键词指向网页抓取。")
+kw("api-protocols", ["grpc", "protobuf", "graphql", "openapi", "swagger", "soap", "rpc", "thrift"],
+   "web-network", ["api-protocols"], "关键词指向接口协议。")
+kw("networking", ["network", "networking", "socket", "tcp", "udp", "protocol"], "web-network",
+   ["networking"], "关键词指向网络编程。")
+kw("email", ["email", "smtp", "imap", "pop3", "mime"], "web-network", ["email"], "关键词指向电子邮件。")
+kw("message-queues", ["message queue", "amqp", "kafka", "mqtt", "pubsub", "zmq"], "web-network",
+   ["message-queues"], "关键词指向消息队列。")
+kw("remote-access", ["ssh", "telnet", "scp", "sftp", "rdp", "vnc"], "web-network", ["remote-access"],
+   "关键词指向远程访问。")
+kw("wasm", ["wasm", "webassembly"], "web-network", ["wasm"], "关键词指向 WebAssembly。")
+kw("cryptography", ["cryptography", "encryption", "decryption", "hash", "signature", "tls", "ssl",
+                    "x509", "certificate"], "security", ["cryptography"], "关键词指向密码学。")
+kw("authentication", ["authentication", "authorization", "auth", "oauth", "jwt", "saml", "openid",
+                      "identity"], "security", ["authentication"], "关键词指向认证与授权。")
+kw("secrets-management", ["secrets", "vault", "keyring", "credential"], "security",
+   ["secrets-management"], "关键词指向密钥管理。")
+kw("vulnerability-scanning", ["vulnerability", "cve", "sast", "security scanner", "sbom"], "security",
+   ["vulnerability-scanning"], "关键词指向漏洞扫描。")
+kw("privacy", ["privacy", "anonymization", "pii", "gdpr"], "security", ["privacy"],
+   "关键词指向隐私保护。")
+kw("system-interfaces", ["syscall", "operating system", "system information", "platform detection"],
+   "system-cloud", ["system-interfaces"], "关键词指向系统接口。")
+kw("files-compression", ["file", "files", "filesystem", "archive", "compression", "zip", "tar",
+                         "path"], "system-cloud", ["files-compression"], "关键词指向文件与压缩。")
+kw("processes-concurrency", ["process", "subprocess", "pid", "job scheduler"], "system-cloud",
+   ["processes-concurrency"], "关键词指向进程与并发。")
+kw("hardware-embedded", ["hardware", "embedded", "serial", "usb", "i2c", "spi", "gpio", "sensor",
+                         "iot", "firmware"], "system-cloud", ["hardware-embedded"],
+   "关键词指向硬件与嵌入式。")
+kw("cloud-platform", ["cloud", "aws", "azure", "gcp", "s3"], "system-cloud", ["cloud-platform"],
+   "关键词指向云平台。")
+kw("containers-virtualization", ["container", "docker", "podman", "kubernetes", "virtualization",
+                                 "hypervisor"], "system-cloud", ["containers-virtualization"],
+   "关键词指向容器与虚拟化。")
+kw("deployment-ops", ["deployment", "deploy", "devops", "ansible", "terraform", "provisioning",
+                      "orchestration"], "system-cloud", ["deployment-ops"], "关键词指向部署运维。")
+kw("monitoring", ["monitoring", "metrics", "observability", "prometheus", "telemetry", "tracing",
+                  "alerting"], "system-cloud", ["monitoring"], "关键词指向监控。")
+kw("terminal", ["terminal", "tty", "console", "prompt", "ansi", "curses", "readline"], "system-cloud",
+   ["terminal"], "关键词指向终端。")
+kw("text-processing", ["text", "text processing", "regex", "string"], "text-language",
+   ["text-processing"], "关键词指向文本处理。")
+kw("markup", ["markdown", "html", "xml", "yaml", "rst", "latex", "markup"], "text-language",
+   ["markup"], "关键词指向标记语言。")
+kw("encoding-i18n", ["encoding", "i18n", "internationalization", "l10n", "unicode", "charset"],
+   "text-language", ["encoding-i18n"], "关键词指向编码与国际化。")
+kw("machine-translation", ["translation", "translate", "machine translation"], "text-language",
+   ["machine-translation"], "关键词指向机器翻译。")
+kw("template-engine", ["template", "templating", "jinja", "template engine"], "text-language",
+   ["template-engine"], "关键词指向模板引擎。")
+kw("image-processing", ["image", "imaging", "picture", "photo", "png", "jpeg", "exif"],
+   "graphics-media", ["image-processing"], "关键词指向图像处理。")
+kw("audio", ["audio", "sound", "music", "mp3", "wav"], "graphics-media", ["audio"],
+   "关键词指向音频。")
+kw("video", ["video", "mp4", "ffmpeg", "subtitle"], "graphics-media", ["video"], "关键词指向视频。")
+kw("fonts", ["font", "fonts", "typography", "ttf", "otf", "glyph"], "graphics-media", ["fonts"],
+   "关键词指向字体。")
+kw("3d-rendering", ["3d", "rendering", "opengl", "vulkan", "ray tracing", "mesh"], "graphics-media",
+   ["3d-rendering"], "关键词指向三维渲染。")
+kw("cad", ["cad", "computer-aided design", "drafting"], "graphics-media", ["cad"],
+   "关键词指向计算机辅助设计。")
+kw("gui-toolkit", ["gui", "graphical user interface", "tkinter", "qt", "widget", "widgets"],
+   "graphics-media", ["gui-toolkit"], "关键词指向图形界面工具包。")
+kw("game-frameworks", ["game", "games", "game engine", "game development"], "games",
+   ["game-frameworks"], "关键词指向游戏开发。")
+kw("game-tools", ["level editor", "sprite", "tilemap"], "games", ["game-tools"],
+   "关键词指向游戏开发工具。")
+kw("documents", ["docx", "document", "documents", "odt", "rtf"], "office", ["documents"],
+   "关键词指向文档处理。")
+kw("pdf", ["pdf"], "office", ["pdf"], "关键词指向 PDF。")
+kw("spreadsheets", ["spreadsheet", "spreadsheets", "excel", "xlsx"], "office", ["spreadsheets"],
+   "关键词指向电子表格。")
+kw("reporting", ["report", "reports", "reporting", "printing"], "office", ["reporting"],
+   "关键词指向报表打印。")
+kw("personal-productivity", ["todo", "task management", "calendar", "productivity", "note taking"],
+   "office", ["personal-productivity"], "关键词指向个人事务管理。")
+kw("teaching-tools", ["teaching", "education", "tutorial", "course"], "education", ["teaching-tools"],
+   "关键词指向教学工具。")
+kw("assessment", ["quiz", "exam", "assessment", "grading"], "education", ["assessment"],
+   "关键词指向题库与测评。")
+kw("instant-messaging", ["chat", "messaging", "irc", "xmpp", "bot"], "communication",
+   ["instant-messaging"], "关键词指向即时通讯。")
+kw("audio-video-calls", ["voip", "video conferencing", "webrtc", "sip", "telephony"], "communication",
+   ["audio-video-calls"], "关键词指向音视频通话。")
+kw("social-media", ["social", "twitter", "mastodon", "facebook"], "communication", ["social-media"],
+   "关键词指向社交媒体。")
+kw("collaboration", ["collaboration", "wiki", "knowledge", "notes"], "communication",
+   ["collaboration"], "关键词指向协作与知识管理。")
+kw("feeds", ["rss", "atom", "feed", "feeds", "podcast"], "communication", ["feeds"],
+   "关键词指向资讯订阅。")
+kw("utilities", ["utility", "utilities", "helper", "helpers"], "other", ["utilities"],
+   "关键词指向通用工具。", P_PARENT[1])
+
+
+def build_document() -> Dict[str, Any]:
+    """自检之后，把上面的数据排成 taxonomy.json 的内容。"""
+    _check_consistent()
+    return {
+        "schema_version": 1,
+        "kind": "taxonomy",
+        "taxonomy_version": 1,
+        "categories": [
+            {
+                "id": cid,
+                "name_zh": name_zh,
+                "description": desc,
+                "examples": examples,
+                "topics": [{"id": tid, "name_zh": tname} for tid, tname in topics],
+            }
+            for cid, name_zh, desc, examples, topics in CATEGORIES
+        ],
+        "facets": {
+            fid: {
+                "name_zh": fname,
+                "description": fdesc,
+                "values": [{"id": vid, "name_zh": vname} for vid, vname in values],
+            }
+            for fid, (fname, fdesc, values) in FACETS.items()
+        },
+        "rules": [
+            {
+                "id": rid,
+                "ecosystem": "python",
+                "priority": prio,
+                "description": desc,
+                "match": match,
+                "result": result,
+            }
+            for rid, prio, desc, match, result in RULES
+        ],
+    }
+
+
+def _check_consistent() -> None:
+    """自检，有问题时抛 ValueError：一级分类 16 个且 id 不重复；规则的 id 不重复，指向的一级分类和二级主题存在，
+    匹配条件不为空；每个一级分类都至少有一条规则。"""
+    category_topics = {c[0]: {t[0] for t in c[4]} for c in CATEGORIES}
+    if len(category_topics) != len(CATEGORIES) or len(CATEGORIES) != 16:
+        raise ValueError(
+            "一级分类应当有 16 个且 id 不重复，现在是 %d 个、不重复的 id %d 个" % (len(CATEGORIES), len(category_topics))
+        )
+    ids = [r[0] for r in RULES]
+    repeated = sorted({i for i in ids if ids.count(i) > 1})
+    if repeated:
+        raise ValueError("规则 id 重复：%s" % "、".join(repeated))
+    for rid, _priority, _description, match, result in RULES:
+        if result["category"] not in category_topics:
+            raise ValueError("规则 %s 指向的一级分类 %s 不存在" % (rid, result["category"]))
+        for topic in result["topics"]:
+            if topic not in category_topics[result["category"]]:
+                raise ValueError("规则 %s 的二级主题 %s 不在分类 %s 下" % (rid, topic, result["category"]))
+        if not match or not all(match.values()):
+            raise ValueError("规则 %s 的匹配条件是空的" % rid)
+    uncovered = sorted(set(category_topics) - {r[4]["category"] for r in RULES})
+    if uncovered:
+        raise ValueError("这些一级分类没有任何规则：%s" % "、".join(uncovered))
+
+
+def render() -> str:
+    """taxonomy.json 的内容：两个空格缩进、非 ASCII 字符不转义、文件末尾一个换行。"""
+    return json.dumps(build_document(), ensure_ascii=False, indent=2) + "\n"
+
+
+def check(path: Path) -> bool:
+    """path 与生成结果逐字节一致时返回 True。"""
+    return path.is_file() and path.read_bytes() == render().encode("utf-8")
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="生成分类词表 taxonomy.json。")
+    parser.add_argument("--output", metavar="FILE", help="写入文件（默认是本仓库的 taxonomy.json）")
+    parser.add_argument("--check", action="store_true", help="与生成结果逐字节比较而不写入；不一致时退出码为 1")
+    args = parser.parse_args(argv)
+    target = Path(args.output) if args.output else TARGET
+    try:
+        text = render()
+    except ValueError as e:
+        print("词表的数据有问题：%s" % e, file=sys.stderr)
+        return 1
+    if args.check:
+        if not check(target):
+            print(
+                "%s 与 tools/gen-taxonomy 的生成结果不一致，运行 python3 tools/gen-taxonomy 重新生成。" % target,
+                file=sys.stderr,
+            )
+            return 1
+        return 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    doc = json.loads(text)
+    print(
+        "已写入 %s：%d 个一级分类、%d 个二级主题、%d 个维度、%d 个维度取值、%d 条规则"
+        % (
+            target,
+            len(doc["categories"]),
+            sum(len(c["topics"]) for c in doc["categories"]),
+            len(doc["facets"]),
+            sum(len(f["values"]) for f in doc["facets"].values()),
+            len(doc["rules"]),
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

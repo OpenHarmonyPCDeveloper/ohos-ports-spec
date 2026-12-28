@@ -8,6 +8,12 @@
 
 无。
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- **生成工具** `tools/gen-taxonomy` 和 `tools/gen-fixtures`：生成分类词表 `taxonomy.json` 和校验工具的测试样例（`tools/fixtures/files/`、`tools/fixtures/repo/`）。数据都写在工具里，只依赖标准库，运行时不需要网络。两个工具都带 `--check`：与仓库里的文件逐字节比较而不修改仓库，不一致时列出文件并以退出码 1 结束；测试会运行这项检查。
+
 ## [0.1.1] - 2026-12-28
 
 ### Fixed
@@ -37,6 +43,7 @@
 - **开源发布所需的文件**：贡献指南 `CONTRIBUTING.md`、行为准则 `CODE_OF_CONDUCT.md`、安全策略 `SECURITY.md`、代码所有者 `.github/CODEOWNERS`；两个脚本和测试文件带 SPDX 许可证头。
 - **持续集成** `.github/workflows/ci.yml`：在 Python 3.12 到 3.15 上运行测试、检查字段说明、校验示例包，并用第三方的 `jsonschema` 核对 Schema 校验的实现。
 
-[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.2.0
 [0.1.1]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.1
 [0.1.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.0

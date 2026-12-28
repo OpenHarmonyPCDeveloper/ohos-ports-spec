@@ -59,11 +59,13 @@ ohos-ports-spec/
 │   └── ecosystems/
 │       ├── README.md         怎样增加一个生态的扩展格式
 │       └── python.schema.json
-├── taxonomy.json             分类词表
+├── taxonomy.json             分类词表（由 tools/gen-taxonomy 生成）
 ├── tools/
 │   ├── validate              校验工具（只依赖标准库）
 │   ├── gen-field-docs        从 Schema 和分类词表生成 docs/字段说明.md
-│   ├── fixtures/             校验工具的测试样例
+│   ├── gen-taxonomy          生成分类词表 taxonomy.json
+│   ├── gen-fixtures          生成校验工具的测试样例
+│   ├── fixtures/             校验工具的测试样例（由 gen-fixtures 生成）
 │   └── tests/                校验工具的测试
 ├── templates/                三种文件的最小骨架
 └── examples/packages/        一个示例包的完整目录
@@ -160,18 +162,30 @@ tools/fixtures/repo/matrix-note/repo/packages/m/moonkite-fib/1.2.0/port.json（p
 python3 -m unittest discover -s tools/tests
 ```
 
-测试覆盖 `when` 表达式的解析和版本比较、全部测试样例、示例包、模板替换后的校验、命令行行为、仓库里所有 JSON 文件的排版约定，以及字段说明文档是否与 Schema 一致。样例的说明见 [`tools/fixtures/README.md`](tools/fixtures/README.md)。
+测试覆盖 `when` 表达式的解析和版本比较、全部测试样例、示例包、模板替换后的校验、命令行行为、仓库里所有 JSON 文件的排版约定，以及字段说明、分类词表和测试样例是否与生成结果一致。样例的说明见 [`tools/fixtures/README.md`](tools/fixtures/README.md)。
 
-## 字段说明
+## 生成的文件
 
-字段的含义只写在 Schema 的 `description` 里。[docs/字段说明.md](docs/字段说明.md) 由 `tools/gen-field-docs` 从 Schema 和分类词表生成，其他文档不重复抄写字段表。改了 Schema 或分类词表之后重新生成：
+下面三样内容由工具生成，不要手工修改；改了来源之后重新生成。测试会检查它们与生成结果逐字节一致。
+
+| 内容 | 生成工具 | 来源 |
+|---|---|---|
+| [docs/字段说明.md](docs/字段说明.md) | `tools/gen-field-docs` | `schema/` 下的 Schema 和 `taxonomy.json` |
+| `taxonomy.json` | `tools/gen-taxonomy` | 工具里写的一级分类、二级主题、四个维度的取值和自动分类规则，见[分类词表](docs/分类词表.md) |
+| `tools/fixtures/files/`、`tools/fixtures/repo/` | `tools/gen-fixtures` | 工具里写的样例定义和 `examples/` 里的示例包，见[测试样例的说明](tools/fixtures/README.md) |
 
 ```sh
-python3 tools/gen-field-docs --output docs/字段说明.md
-python3 tools/gen-field-docs --check docs/字段说明.md     # 只检查是否最新
+python3 tools/gen-field-docs --output docs/字段说明.md     # 重新生成字段说明
+python3 tools/gen-taxonomy                                  # 重新生成分类词表
+python3 tools/gen-fixtures                                  # 重新生成测试样例；只替换 files/ 和 repo/，不动 tools/fixtures/README.md
+python3 tools/gen-field-docs --check docs/字段说明.md       # 只检查是否最新
+python3 tools/gen-taxonomy --check
+python3 tools/gen-fixtures --check
 ```
 
-测试会检查这份文档是否与 Schema 一致。
+三个工具的 `--check` 都不修改仓库，与生成结果不一致时退出码为 1；`gen-taxonomy` 和 `gen-fixtures` 会列出不一致的文件。
+
+字段的含义只写在 Schema 的 `description` 里，`docs/字段说明.md` 由 `tools/gen-field-docs` 从 Schema 和分类词表生成，其他文档不重复抄写字段表。
 
 ## 模板和示例
 

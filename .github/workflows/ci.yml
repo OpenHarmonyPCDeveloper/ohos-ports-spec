@@ -26,6 +26,10 @@ jobs:
         run: python3 -m unittest discover -s tools/tests
       - name: 检查字段说明是否与 Schema 一致
         run: python3 tools/gen-field-docs --check docs/字段说明.md
+      - name: 检查分类词表是否与生成结果一致
+        run: python3 tools/gen-taxonomy --check
+      - name: 检查测试样例是否与生成结果一致
+        run: python3 tools/gen-fixtures --check
       - name: 校验示例包
         run: >-
           python3 tools/validate examples/packages/m/moonkite-fib
