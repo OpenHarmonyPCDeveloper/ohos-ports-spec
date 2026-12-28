@@ -4,7 +4,8 @@
 """生成分类词表 taxonomy.json。
 
 一级分类、二级主题、四个维度的取值和自动分类规则都写在本文件里（CATEGORIES、ORIGINAL、LINGUIST、FACETS，
-以及用 cl、req、kw 登记的 RULES），本工具把它们排成 taxonomy.json。各部分的含义见 docs/分类词表.md。用法：
+以及用 cl、req、kw 登记的 RULES），四个维度的推导规则也写在这里（FACET_DEFAULTS、用 facet 登记的 FACET_RULES），
+本工具把它们排成 taxonomy.json。各部分的含义见 docs/分类词表.md。用法：
     tools/gen-taxonomy                       写入本仓库的 taxonomy.json
     tools/gen-taxonomy --output FILE         写入其他文件
     tools/gen-taxonomy --check               检查 taxonomy.json 是否与生成结果一致，不写入；不一致时退出码为 1
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -442,6 +444,8 @@ FACETS = {
 P_LEAF, P_REQ, P_KW = 100, 50, 40
 # 上级分类器只说明大致范围，排在关键词之后。
 P_PARENT = {3: 30, 2: 20, 1: 10}
+# 匹配条件可以写的信号，与校验工具的 SIGNALS 相同。
+SIGNALS = ("classifiers", "keywords", "requires")
 
 # 每条规则：(id, priority, description, match, result)。match 是 {信号: [写法…]}，result 是 {category, topics}。
 Rule = Tuple[str, int, str, Dict[str, List[str]], Dict[str, List[str]]]
@@ -879,6 +883,91 @@ kw("utilities", ["utility", "utilities", "helper", "helpers"], "other", ["utilit
    "关键词指向通用工具。", P_PARENT[1])
 
 
+# ---------------------------------------------------------------------------
+# 四个维度的推导规则（facet_rules）
+# ---------------------------------------------------------------------------
+# 按生态区分，没有优先级：所有命中的规则都生效，result 里同一维度的取值合并、去重，顺序按规则在数组里的顺序。
+# 每条规则的 match 只写一种信号。一个维度没有任何规则命中时，用 FACET_DEFAULTS 里该生态的值；audience 没有
+# 默认值，没有命中就不写。含义见 docs/分类词表.md 的“维度的推导规则”。
+FACET_DEFAULTS: Dict[str, Dict[str, List[str]]] = {
+    "python": {"role": ["library"], "interface": ["library"], "languages": ["python"]},
+}
+
+# (id, ecosystem, description, match, result)
+FacetRule = Tuple[str, str, str, Dict[str, List[str]], Dict[str, List[str]]]
+FACET_RULES: List[FacetRule] = []
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def facet(slug: str, description: str, signal: str, patterns: List[str], result: Dict[str, List[str]]) -> None:
+    """登记一条 Python 生态的维度规则，id 是 py-facet-<slug>。result 是 {维度: [取值…]}，可以给几个维度。"""
+    FACET_RULES.append(("py-facet-" + slug, "python", description, {signal: patterns}, result))
+
+
+# 适用人群：上游分类器 Intended Audience :: <取值> 与维度的取值一一对应。
+# PyPI 的 Intended Audience :: Religion 不在词表里，没有规则。
+for _value, _ in FACETS["audience"][2]:
+    facet("audience-" + _slug(_value), "上游分类器 Intended Audience :: %s。" % _value,
+          "classifiers", ["Intended Audience :: " + _value], {"audience": [_value]})
+
+# 实现语言：上游分类器 Programming Language :: <X> 对应维度的取值。X 是 PyPI 分类器清单（2026-12-28）里的写法；
+# 清单里其余的 X（ASP、Delphi/Kylix、Euler、Lisp、Logo、ML、Modula、Object Pascal、Other Scripting Engines、
+# PROGRESS、Pliant、SQL、Simula、Visual Basic、XBasic、Zope）在词表里没有对应的语言，由 language-unlisted 归为 other。
+# Jython 不在这份清单里，它是 Python 的一种实现，对应 python。
+PY_LANGUAGE_CLASSIFIERS = [
+    ("APL", "apl"), ("Ada", "ada"), ("Assembly", "assembly"), ("Awk", "awk"), ("Basic", "basic"), ("C", "c"),
+    ("C#", "csharp"), ("C++", "c++"), ("Cold Fusion", "coldfusion"), ("Cython", "cython"), ("D", "d"),
+    ("Dylan", "dylan"), ("Eiffel", "eiffel"), ("Emacs-Lisp", "emacs-lisp"), ("Erlang", "erlang"),
+    ("Euphoria", "euphoria"), ("F#", "fsharp"), ("Forth", "forth"), ("Fortran", "fortran"), ("Go", "go"),
+    ("Haskell", "haskell"), ("Hy", "hy"), ("Java", "java"), ("JavaScript", "javascript"), ("Jython", "python"),
+    ("Kotlin", "kotlin"), ("Lua", "lua"), ("OCaml", "ocaml"), ("Objective C", "objective-c"), ("Other", "other"),
+    ("PHP", "php"), ("PL/SQL", "plsql"), ("Pascal", "pascal"), ("Perl", "perl"), ("Pike", "pike"),
+    ("Prolog", "prolog"), ("Python", "python"), ("R", "r"), ("REBOL", "rebol"), ("Rexx", "rexx"),
+    ("Ruby", "ruby"), ("Rust", "rust"), ("Scheme", "scheme"), ("Smalltalk", "smalltalk"), ("Tcl", "tcl"),
+    ("Unix Shell", "shell"), ("YACC", "yacc"), ("Zig", "zig"),
+]
+for _x, _language_id in PY_LANGUAGE_CLASSIFIERS:
+    facet("language-" + _slug(_x.replace("+", "plus").replace("#", "sharp")),
+          "上游分类器 Programming Language :: %s。" % _x,
+          "classifiers", ["Programming Language :: " + _x], {"languages": [_language_id]})
+facet("language-unlisted", "Programming Language 下的上游分类器在词表里没有对应的语言时，归为 other（清单之外的语言）。",
+      "classifiers", ["Programming Language"], {"languages": ["other"]})
+
+# 角色和使用方式按上游的关键词判断（整词、不区分大小写，词组要求连续出现）。只收明确说明包本身是什么的词组；
+# 单个的词（cli、gui、tool、framework、plugin、runtime 这类）一律不作为依据，判断不出时用默认值 library。
+# 写“… tool”“… application”的词组同时说明角色和使用方式；写“… interface”的词组说明包提供这种界面，同时仍是库。
+# 运行时没有规则。被更长的词组包含的词组不用重复登记（例如 command line tool 已包含 command line）。
+facet("keyword-framework", "关键词说明是某种框架。", "keywords",
+      ["web framework", "application framework", "test framework", "testing framework", "async framework",
+       "gui framework", "game framework", "plugin framework", "simulation framework", "deep learning framework",
+       "machine learning framework"], {"role": ["framework"]})
+facet("keyword-plugin", "关键词说明是浏览器或编辑器的扩展。", "keywords",
+      ["browser extension", "vscode extension", "vs code extension", "ide extension", "browser plugin", "ide plugin",
+       "editor plugin"], {"role": ["plugin"]})
+facet("keyword-dev-tool", "关键词说明是开发或构建用的工具。", "keywords",
+      ["dev tool", "developer tool", "build tool"], {"role": ["tool"]})
+facet("keyword-cli-tool", "关键词说明是命令行工具。", "keywords",
+      ["cli tool", "cli utility", "command line tool", "command line utility", "commandline tool", "commandline utility",
+       "terminal tool", "terminal utility"], {"role": ["tool"], "interface": ["cli"]})
+facet("keyword-cli-application", "关键词说明是命令行的应用程序。", "keywords",
+      ["cli application", "cli app", "command line application", "command line app"], {"role": ["application"], "interface": ["cli"]})
+facet("keyword-command-line-interface", "关键词说明包提供命令行界面。", "keywords",
+      ["command line interface", "commandline interface"], {"interface": ["cli", "library"]})
+facet("keyword-gui-application", "关键词说明是图形界面的应用程序。", "keywords",
+      ["gui application", "gui app", "desktop application", "desktop app"], {"role": ["application"], "interface": ["gui"]})
+facet("keyword-graphical-user-interface", "关键词说明包提供图形用户界面。", "keywords",
+      ["graphical user interface"], {"interface": ["gui", "library"]})
+facet("keyword-standalone-application", "关键词说明是独立运行的应用程序。", "keywords",
+      ["standalone application"], {"role": ["application"]})
+facet("keyword-web-service", "关键词说明包提供 Web 服务。", "keywords",
+      ["web service", "web services", "api server", "http server"], {"interface": ["web-service"]})
+facet("keyword-daemon", "关键词说明包是后台运行的服务。", "keywords",
+      ["system daemon", "background daemon", "background service", "system service"], {"interface": ["daemon"]})
+
+
 def build_document() -> Dict[str, Any]:
     """自检之后，把上面的数据排成 taxonomy.json 的内容。"""
     _check_consistent()
@@ -915,32 +1004,83 @@ def build_document() -> Dict[str, Any]:
             }
             for rid, prio, desc, match, result in RULES
         ],
+        "facet_rules": {
+            "description": "四个维度的推导规则，按生态区分，由 tools/classify 使用；含义见 docs/分类词表.md 的“维度的推导规则”。",
+            "defaults": FACET_DEFAULTS,
+            "rules": [
+                {
+                    "id": rid,
+                    "ecosystem": ecosystem,
+                    "description": desc,
+                    "match": match,
+                    "result": result,
+                }
+                for rid, ecosystem, desc, match, result in FACET_RULES
+            ],
+        },
     }
 
 
 def _check_consistent() -> None:
-    """自检，有问题时抛 ValueError：一级分类 16 个且 id 不重复；规则的 id 不重复，指向的一级分类和二级主题存在，
-    匹配条件不为空；每个一级分类都至少有一条规则。"""
+    """自检，有问题时抛 ValueError：一级分类 16 个且 id 不重复，其中有 other；规则和维度规则的 id 不重复，指向的
+    一级分类、二级主题和维度的取值都存在，匹配条件只写 classifiers、keywords、requires 中的信号，写法是字符串的数组、
+    每项去掉首尾空白后不为空（维度规则只写一种信号）；每个一级分类都至少有一条规则；默认值的取值都存在。"""
     category_topics = {c[0]: {t[0] for t in c[4]} for c in CATEGORIES}
     if len(category_topics) != len(CATEGORIES) or len(CATEGORIES) != 16:
         raise ValueError(
             "一级分类应当有 16 个且 id 不重复，现在是 %d 个、不重复的 id %d 个" % (len(CATEGORIES), len(category_topics))
         )
-    ids = [r[0] for r in RULES]
+    if "other" not in category_topics:
+        raise ValueError("一级分类里必须有 other，它是没有规则命中时的一级分类")
+    ids = [r[0] for r in RULES] + [r[0] for r in FACET_RULES]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     if repeated:
         raise ValueError("规则 id 重复：%s" % "、".join(repeated))
+
+    def check_match(where: str, match: Dict[str, List[str]], single: bool) -> None:
+        """匹配条件至少写一种信号，信号名只能是 classifiers、keywords、requires（single 时只能一种）；
+        每种信号下的写法必须是字符串的数组，每项去掉首尾空白后不为空。"""
+        signals = list(match)
+        if not signals or set(signals) - set(SIGNALS):
+            raise ValueError("%s 的匹配条件只能写 classifiers、keywords、requires 中的信号，且至少写一种" % where)
+        if single and len(signals) != 1:
+            raise ValueError("%s 的匹配条件只能写一种信号" % where)
+        for signal in signals:
+            patterns = match[signal]
+            if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) and p.strip() for p in patterns):
+                raise ValueError("%s 的匹配条件 %s 必须是字符串的数组，每项去掉首尾空白后不为空" % (where, signal))
+
     for rid, _priority, _description, match, result in RULES:
         if result["category"] not in category_topics:
             raise ValueError("规则 %s 指向的一级分类 %s 不存在" % (rid, result["category"]))
         for topic in result["topics"]:
             if topic not in category_topics[result["category"]]:
                 raise ValueError("规则 %s 的二级主题 %s 不在分类 %s 下" % (rid, topic, result["category"]))
-        if not match or not all(match.values()):
-            raise ValueError("规则 %s 的匹配条件是空的" % rid)
+        check_match("规则 %s" % rid, match, single=False)
     uncovered = sorted(set(category_topics) - {r[4]["category"] for r in RULES})
     if uncovered:
         raise ValueError("这些一级分类没有任何规则：%s" % "、".join(uncovered))
+    facet_values = {fid: {v[0] for v in values} for fid, (_name, _description, values) in FACETS.items()}
+
+    def check_values(where: str, result: Dict[str, List[str]]) -> None:
+        if not result:
+            raise ValueError("%s 没有结果" % where)
+        for facet_name, values in result.items():
+            if facet_name not in facet_values:
+                raise ValueError("%s 的结果里有未知的维度 %s" % (where, facet_name))
+            for value in values:
+                if value not in facet_values[facet_name]:
+                    raise ValueError("%s 给维度 %s 的取值 %s 不在词表里" % (where, facet_name, value))
+
+    for rid, ecosystem, _description, match, result in FACET_RULES:
+        if not ecosystem:
+            raise ValueError("维度规则 %s 没有写生态" % rid)
+        check_match("维度规则 %s" % rid, match, single=True)
+        check_values("维度规则 %s" % rid, result)
+    for ecosystem, defaults in FACET_DEFAULTS.items():
+        if not ecosystem:
+            raise ValueError("维度的默认值没有写生态")
+        check_values("生态 %s 的维度默认值" % ecosystem, defaults)
 
 
 def render() -> str:
@@ -977,7 +1117,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         f.write(text)
     doc = json.loads(text)
     print(
-        "已写入 %s：%d 个一级分类、%d 个二级主题、%d 个维度、%d 个维度取值、%d 条规则"
+        "已写入 %s：%d 个一级分类、%d 个二级主题、%d 个维度、%d 个维度取值、%d 条规则、%d 条维度规则"
         % (
             target,
             len(doc["categories"]),
@@ -985,6 +1125,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             len(doc["facets"]),
             sum(len(f["values"]) for f in doc["facets"].values()),
             len(doc["rules"]),
+            len(doc["facet_rules"]["rules"]),
         )
     )
     return 0

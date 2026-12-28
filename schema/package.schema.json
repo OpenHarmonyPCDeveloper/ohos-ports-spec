@@ -192,6 +192,22 @@
           },
           "description": "上游的分类器。Python 是 PyPI 的 trove classifiers，自动分类规则会用到。可以为空数组。"
         },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "上游的关键词，每一项是一个关键词。自动分类的依据之一：category_source 是 auto 时，一级分类和二级主题按 classifiers、keywords、requires 和分类词表里的规则重现。可以为空数组。"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "运行时依赖的包名，只写包名，不含可选依赖。自动分类的依据之一，作用同 keywords。可以为空数组。"
+        },
         "harvested_at": {
           "description": "采集这份快照的时间。",
           "$ref": "common/basics.schema.json#/$defs/date-time"

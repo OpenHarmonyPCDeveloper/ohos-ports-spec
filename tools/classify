@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright (c) 2026 OpenHarmonyPCDeveloper
+"""按分类词表的规则重现 package.json 的分类，并推导四个维度。
+
+读 package.json 里 upstream 的 classifiers、keywords、requires：用分类词表的 rules 重现一级分类和二级主题，
+用 facet_rules 推导四个维度。默认只显示结果，加 --write 才写入。写入的规则见 docs/分类词表.md 的“重现分类”。
+用法：
+    tools/classify --ecosystem python package.json [package.json …]     显示结果，不写入
+    tools/classify --ecosystem python --repo ROOT [--write] [--overwrite-facets] [--json]
+退出码：0 成功；1 有文件处理不了；2 用法错误、规范文件自身有问题或工具自身出错。
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+TOOL_DIR = Path(__file__).resolve().parent
+SPEC_ROOT = TOOL_DIR.parent
+PACKAGE_SCHEMA = SPEC_ROOT / "schema" / "package.schema.json"
+
+
+def _load_validator():
+    """读词表、加载 JSON 和执行规则的逻辑与校验工具共用，这里把校验工具当作模块加载。"""
+    name = "ohos_ports_spec_validate"
+    loader = importlib.machinery.SourceFileLoader(name, str(TOOL_DIR / "validate"))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+V = _load_validator()
+Changes = Dict[str, Dict[str, Any]]  # {字段: {"from": 原值, "to": 新值}}
+
+
+def property_order() -> List[str]:
+    """package.json 顶层字段的顺序，取自 package.schema.json 的 properties。"""
+    doc = json.loads(PACKAGE_SCHEMA.read_text(encoding="utf-8"))
+    return list(V._as_dict(doc.get("properties")))
+
+
+def known_ecosystems(taxonomy: Any) -> Set[str]:
+    """分类词表里有规则或有默认值的生态。"""
+    rules = [V._as_dict(r) for r in taxonomy.rules + taxonomy.facet_rules]
+    return {r.get("ecosystem") for r in rules if r.get("ecosystem")} | set(taxonomy.facet_defaults)
+
+
+def derive(doc: Dict[str, Any], taxonomy: Any, ecosystem: str) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, List[str]]], List[Any]]:
+    """重现一个包的分类和四个维度。依据不全时返回两个 None 和问题列表。"""
+    upstream = V._as_dict(doc.get("upstream"))
+    issues: List[Any] = []
+    for name in ("keywords", "requires"):
+        value = upstream.get(name)
+        if not isinstance(value, list) or not all(isinstance(x, str) and x for x in value):
+            issues.append(
+                V.error("classify/basis-missing", "upstream 里没有 %s，无法按规则重现分类和推导四个维度；采集工具写入上游快照后重新运行" % name, "/upstream/" + name)
+            )
+    if issues:
+        return None, None, issues
+    classifiers, keywords, requires = upstream.get("classifiers"), upstream.get("keywords"), upstream.get("requires")
+    return taxonomy.classify(ecosystem, classifiers, keywords, requires), taxonomy.derive_facets(ecosystem, classifiers, keywords, requires), []
+
+
+def plan_changes(
+    doc: Dict[str, Any], expected: Dict[str, Any], facets: Dict[str, List[str]], version: Any, overwrite: bool
+) -> Changes:
+    """--write 会改动的字段。
+
+    category_source 不是 manual 时：写入重现的一级分类、二级主题、category_source = auto 和当前的词表版本；
+    是 manual 时这四个字段都不动。四个维度只填缺失或为空的，overwrite 为真时已有的也覆盖；
+    推导不出取值的维度（只可能是 audience）不覆盖。其余字段一律不动。"""
+    changes: Changes = {}
+    if doc.get("category_source") != "manual":
+        wanted: Dict[str, Any] = {
+            "category": expected["category"],
+            "topics": expected["topics"],
+            "category_source": "auto",
+            "taxonomy_version": version,
+        }
+        for field, value in wanted.items():
+            if field == "topics" and set(value) == set(V._as_list(doc.get("topics"))):
+                continue  # 二级主题按集合比较，顺序不同不算改动
+            if doc.get(field) != value:
+                changes[field] = {"from": doc.get(field), "to": value}
+    for facet, values in facets.items():
+        current = doc.get(facet)
+        if values and (overwrite or current is None or current == []) and current != values:
+            changes[facet] = {"from": current, "to": values}
+    return changes
+
+
+def kept_differences(doc: Dict[str, Any], facets: Dict[str, List[str]], changes: Changes) -> List[str]:
+    """四个维度里推导结果与文件不同、但因为已有值而不覆盖的，每项一句说明。"""
+    kept = []
+    for facet, values in facets.items():
+        if values and facet not in changes and doc.get(facet) != values:
+            kept.append("%s（文件 %s；推导 %s）" % (facet, _join(doc.get(facet)), _join(values)))
+    return kept
+
+
+def apply_changes(doc: Dict[str, Any], changes: Changes) -> Dict[str, Any]:
+    """改过之后的新文档，顶层字段按 package.schema.json 的顺序排列，不认识的字段排在后面。"""
+    merged = dict(doc)
+    merged.update({field: change["to"] for field, change in changes.items()})
+    order = property_order()
+    out: Dict[str, Any] = {name: merged[name] for name in order if name in merged}
+    out.update({name: value for name, value in merged.items() if name not in out})
+    return out
+
+
+def _join(values: Any) -> str:
+    return "、".join(str(v) for v in V._as_list(values)) or "（无）"
+
+
+def format_entry(entry: Dict[str, Any]) -> List[str]:
+    out = ["%s%s" % (entry["path"], "  %s" % entry["name"] if entry.get("name") else "")]
+    if entry["category"] is None:
+        for issue in entry["issues"]:
+            out.append("  %s   %s%s" % ("错误" if issue["severity"] == "error" else "警告", issue["message"], "  [%s]" % issue["code"] if issue["code"] else ""))
+        return out
+    out.append("  一级分类  %s；二级主题  %s    规则：%s" % (entry["category"], _join(entry["topics"]), "、".join(entry["rules"]) or "无"))
+    facets = ["%s %s" % (label, _join(entry[name])) for label, name in (("角色", "role"), ("使用方式", "interface"), ("适用人群", "audience"), ("实现语言", "languages"))]
+    out.append("  " + "；".join(facets))
+    if entry["written"]:
+        out.append("  已写入：" + "、".join(entry["changes"]))
+    elif entry["changes"]:
+        out.append("  --write 会改动：" + "、".join(entry["changes"]))
+    else:
+        out.append("  --write 不改动任何字段")
+    if entry.get("manual"):
+        out.append("  category_source 是 manual，分类字段不动")
+    if entry.get("kept"):
+        out.append("  维度与推导结果不同，已有值不覆盖：" + "；".join(entry["kept"]))
+    return out
+
+
+def collect_paths(args: argparse.Namespace, parser: argparse.ArgumentParser) -> List[Path]:
+    if args.repo:
+        if args.paths:
+            parser.error("--repo 和路径不能同时给出")
+        found = sorted(Path(args.repo).glob("packages/*/*/package.json"))
+        if not found:
+            parser.error("%s 下没有 packages/<首字符>/<包名>/package.json" % args.repo)
+        return found
+    if not args.paths:
+        parser.error("请给出 package.json 的路径，或者用 --repo 指定仓库根目录")
+    return [Path(p) for p in args.paths]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = V._ArgumentParser(
+        prog="classify",
+        description="按分类词表的规则重现 package.json 的分类，并推导四个维度。默认只显示结果，加 --write 才写入。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "退出码：0 成功；1 有文件处理不了；2 用法错误、规范文件自身有问题或工具自身出错。\n"
+            "--write 写入重现的一级分类、二级主题、category_source = auto 和当前的词表版本；category_source 是 manual 的包，"
+            "这四个字段不动。四个维度只填缺失或为空的，加 --overwrite-facets 才覆盖已有的值。"
+        ),
+    )
+    parser.add_argument("paths", nargs="*", metavar="PACKAGE_JSON", help="要分类的 package.json")
+    parser.add_argument("--repo", metavar="ROOT", help="处理仓库（有 packages/ 的根目录）下 packages/<首字符>/<包名>/package.json，不含版本目录里的")
+    parser.add_argument("--ecosystem", required=True, metavar="NAME", help="按哪个生态的规则分类，例如 python")
+    parser.add_argument("--taxonomy", metavar="FILE", help="分类词表（默认用本仓库的 taxonomy.json）")
+    parser.add_argument("--write", action="store_true", help="把结果写入文件（默认只显示）")
+    parser.add_argument("--overwrite-facets", action="store_true", help="四个维度已有值时也覆盖（配合 --write）")
+    parser.add_argument("--json", action="store_true", help="输出机器可读的 JSON")
+    return parser
+
+
+def _fail(json_output: bool, kind: str, message: str) -> int:
+    text = "错误：%s" % message if kind == "spec" else "分类工具自身出错：%s" % message
+    print(text, file=sys.stderr)
+    if json_output:
+        V._print_tool_error(kind, message)
+    return 2
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    parser = build_parser()
+    # 用法错误时参数可能还没有解析完，是否要求输出 JSON 按命令行里的选项判断（与校验工具相同）
+    json_requested = V._requests_json(parser, arguments)
+    V._tolerant_output(sys.stdout)
+    V._tolerant_output(sys.stderr)
+    try:
+        args = parser.parse_args(arguments)
+        paths = collect_paths(args, parser)
+        taxonomy = V.load_taxonomy(Path(args.taxonomy) if args.taxonomy else SPEC_ROOT / "taxonomy.json")
+        if args.ecosystem not in known_ecosystems(taxonomy):
+            parser.error("分类词表里没有 %s 生态的规则" % args.ecosystem)
+        entries: List[Dict[str, Any]] = []
+        written = 0
+        for path in paths:
+            entry: Dict[str, Any] = {
+                "path": V._display(path),
+                "name": None,
+                "category": None,
+                "topics": None,
+                "rules": [],
+                "role": None,
+                "interface": None,
+                "audience": None,
+                "languages": None,
+                "written": False,
+                "changes": {},
+                "kept": [],
+                "manual": False,
+                "issues": [],
+            }
+            doc, issues = V.load_json_file(path)
+            if doc is None:
+                entry["issues"] = [_as_issue(i) for i in issues]
+            elif not isinstance(doc, dict) or doc.get("kind") != "package":
+                entry["issues"] = [_as_issue(V.error("classify/not-package", "不是 package.json：kind 应当是 package", "/kind"))]
+            else:
+                entry["name"] = doc.get("name")
+                expected, facets, issues = derive(doc, taxonomy, args.ecosystem)
+                if issues:
+                    entry["issues"] = [_as_issue(i) for i in issues]
+                else:
+                    assert expected is not None and facets is not None
+                    entry.update(expected)
+                    entry.update(facets)
+                    entry["changes"] = plan_changes(doc, expected, facets, taxonomy.version, args.overwrite_facets)
+                    entry["kept"] = kept_differences(doc, facets, entry["changes"])
+                    entry["manual"] = doc.get("category_source") == "manual"
+                    if args.write and entry["changes"]:
+                        new = apply_changes(doc, entry["changes"])
+                        with path.open("w", encoding="utf-8", newline="\n") as f:
+                            f.write(json.dumps(new, ensure_ascii=False, indent=2) + "\n")
+                        entry["written"] = True
+                        written += 1
+            entries.append(entry)
+    except V.UsageError as e:
+        sys.stderr.write(e.usage)
+        sys.stderr.write("%s: error: %s\n" % (parser.prog, e))
+        if json_requested:
+            V._print_tool_error("usage", str(e))
+        return 2
+    except V.SpecError as e:
+        return _fail(json_requested, "spec", "分类词表有问题：%s" % e)
+    except Exception as e:  # 工具自身的缺陷或运行环境的问题，不是被处理文件的问题
+        return _fail(json_requested, "tool", "%s: %s" % (type(e).__name__, e))
+    problems = sum(1 for entry in entries if entry["issues"])
+    if args.json:
+        report = {
+            "tool_version": V.__version__,
+            "ok": problems == 0,
+            "taxonomy_version": taxonomy.version,
+            "ecosystem": args.ecosystem,
+            "packages": [
+                {k: v for k, v in entry.items() if k != "manual"} | {"category_source_is_manual": entry["manual"]}
+                for entry in entries
+            ],
+        }
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        for entry in entries:
+            print("\n".join(format_entry(entry)))
+        summary = "合计：处理了 %d 个包" % len(entries)
+        if args.write:
+            summary += "，写入了 %d 个" % written
+        if problems:
+            summary += "，%d 个处理不了" % problems
+        print(summary)
+    return 1 if problems else 0
+
+
+def _as_issue(issue: Any) -> Dict[str, Any]:
+    return {"severity": issue.severity, "code": issue.code, "path": issue.path, "message": issue.message}
+
+
+if __name__ == "__main__":
+    sys.exit(main())

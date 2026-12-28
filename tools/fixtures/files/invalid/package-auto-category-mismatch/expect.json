@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "taxonomy/auto-mismatch",
+      "path": "/category"
+    },
+    {
+      "code": "taxonomy/auto-mismatch",
+      "path": "/topics"
+    }
+  ],
+  "warnings": []
+}

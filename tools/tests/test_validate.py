@@ -1601,6 +1601,537 @@ class TestGeneratedFiles(unittest.TestCase):
                     self.assertEqual(gen.differences(copied, EXAMPLE), [])
 
 
+class TestClassificationRules(unittest.TestCase):
+    """校验工具按分类词表的 rules 重现一级分类和二级主题，语义见 docs/分类词表.md 的“自动分类规则”。"""
+
+    def setUp(self):
+        self.taxonomy = V.load_taxonomy(ROOT / "taxonomy.json")
+
+    def classify(self, classifiers=(), keywords=(), requires=(), ecosystem=None):
+        result = self.taxonomy.classify(ecosystem, list(classifiers), list(keywords), list(requires))
+        return result["category"], result["topics"]
+
+    def test_classifiers_match_by_prefix(self):
+        # 等于规则里的写法，或者以“规则里的写法 + ` :: `”开头
+        self.assertEqual(self.classify(["Topic :: Software Development :: Testing :: Mocking"]), ("dev-test", ["testing"]))
+        self.assertEqual(self.classify(["Topic :: Scientific/Engineering :: GIS"]), ("science-engineering", ["geospatial"]))
+        # 以规则的写法开头、但后面不是 " :: " 的分类器不算命中这条规则
+        self.assertEqual(self.classify(["Topic :: Scientific/Engineering :: GISX"]), ("data-science", ["numerical-computing"]))
+
+    def test_keywords_match_whole_words_case_insensitively(self):
+        # 整词匹配、不区分大小写；词组要求连续出现；连续的非字母数字字符换成一个空格
+        self.assertEqual(self.classify(keywords=["Machine-Learning"]), ("ai-ml", ["machine-learning"]))
+        self.assertEqual(self.classify(keywords=["COMPUTER USE"]), ("ai-ml", ["computer-use"]))
+        self.assertEqual(self.classify(keywords=["computer usage"]), ("other", []))
+        self.assertEqual(self.classify(keywords=["xmlparser"]), ("other", []))
+        self.assertEqual(self.classify(keywords=["markdown", "XML"]), ("text-language", ["markup"]))
+        # 多个关键词里任意一个命中即可
+        self.assertEqual(self.classify(keywords=["unrelated", "time-series"]), ("data-science", ["time-series"]))
+
+    def test_requires_are_normalized_before_comparing(self):
+        # 小写，连续的 -、_、. 换成 -
+        self.assertEqual(self.classify(requires=["Psycopg2_Binary"]), ("database", ["database-driver"]))
+        self.assertEqual(self.classify(requires=["numpy"]), ("data-science", ["numerical-computing"]))
+
+    def test_category_follows_priority_and_ties_go_to_the_earlier_rule(self):
+        # 分类器（100）优先于关键词（40）；依赖（50）优先于关键词（40）
+        self.assertEqual(self.classify(["Topic :: Software Development :: Testing"], ["machine learning"]), ("dev-test", ["testing"]))
+        self.assertEqual(self.classify([], ["machine learning"], ["pytest"]), ("dev-test", ["testing"]))
+        # 同为 100 时，数组里靠前的规则决定一级分类
+        self.assertEqual(
+            self.classify(["Topic :: Scientific/Engineering :: Visualization", "Topic :: Multimedia :: Graphics :: 3D Rendering"]),
+            ("data-science", ["data-visualization"]),
+        )
+
+    def test_topics_are_the_union_over_rules_with_the_final_category(self):
+        self.assertEqual(self.classify(["Topic :: Software Development :: Testing"], ["async"]), ("dev-test", ["testing", "concurrency-async"]))
+        self.assertEqual(self.classify([], ["machine learning"], ["torch"]), ("ai-ml", ["deep-learning", "machine-learning"]))
+
+    def test_fallback_rules_are_dropped_when_a_specific_rule_hits(self):
+        # 优先级不超过 30 的规则是兜底规则：有更具体的规则命中时不参与合并
+        self.assertEqual(self.classify(["Topic :: Database"]), ("database", ["database-engine"]))
+        self.assertEqual(self.classify(["Topic :: Database :: Front-Ends"]), ("database", ["orm"]))
+        self.assertEqual(self.classify(["Topic :: Database"], ["orm"]), ("database", ["orm"]))
+        self.assertEqual(self.classify(["Topic :: Scientific/Engineering"], ["machine learning"]), ("ai-ml", ["machine-learning"]))
+        # 只有兜底规则命中时，它们之间仍按优先级决定
+        self.assertEqual(self.classify(["Topic :: Utilities", "Topic :: Scientific/Engineering"]), ("data-science", ["numerical-computing"]))
+
+    def test_no_hit_is_other(self):
+        self.assertEqual(self.classify(), ("other", []))
+        self.assertEqual(self.classify(["Development Status :: 4 - Beta"], ["fibonacci"]), ("other", []))
+
+    def test_rules_are_filtered_by_ecosystem(self):
+        self.assertEqual(self.classify(["Topic :: Database"], ecosystem="python"), ("database", ["database-engine"]))
+        self.assertEqual(self.classify(["Topic :: Database"], ecosystem="demo"), ("other", []))
+
+    def test_example_package_is_reproduced(self):
+        upstream = json.loads((EXAMPLE / "package.json").read_text(encoding="utf-8"))["upstream"]
+        self.assertEqual(self.classify(upstream["classifiers"], upstream["keywords"], upstream["requires"]), ("science-engineering", ["mathematics"]))
+
+
+class TestFacetRules(unittest.TestCase):
+    """四个维度按 taxonomy.json 的 facet_rules 推导（校验工具的 derive_facets），语义见 docs/分类词表.md 的“维度的推导规则”。"""
+
+    def setUp(self):
+        self.taxonomy = V.load_taxonomy(ROOT / "taxonomy.json")
+
+    def facets(self, classifiers=(), keywords=(), requires=()):
+        return self.taxonomy.derive_facets("python", list(classifiers), list(keywords), list(requires))
+
+    def test_audience_follows_the_intended_audience_classifiers(self):
+        got = self.facets(["Intended Audience :: Developers", "Intended Audience :: Science/Research", "Intended Audience :: Religion"])
+        self.assertEqual(got["audience"], ["Developers", "Science/Research"])  # Religion 不在词表里，忽略
+        self.assertEqual(self.facets()["audience"], [])  # 这个维度没有默认值，没有命中就不写
+
+    def test_languages_follow_the_programming_language_classifiers(self):
+        cases = [
+            (["Programming Language :: Python :: 3.12"], ["python"]),  # 下级分类器按前缀命中
+            (["Programming Language :: C++", "Programming Language :: C"], ["c", "c++"]),
+            (["Programming Language :: PL/SQL"], ["plsql"]),
+            (["Programming Language :: Unix Shell"], ["shell"]),
+            (["Programming Language :: Objective C"], ["objective-c"]),
+            (["Programming Language :: SQL"], ["other"]),  # 词表里没有对应的语言时归为 other
+            (["Programming Language :: Python", "Programming Language :: SQL"], ["python", "other"]),
+        ]
+        for classifiers, expected in cases:
+            with self.subTest(classifiers=classifiers):
+                self.assertEqual(self.facets(classifiers)["languages"], expected)
+        self.assertEqual(self.facets()["languages"], ["python"])  # 没有语言分类器时用默认值
+
+    def test_role_follows_explicit_phrases(self):
+        cases = [
+            (["web framework"], ["framework"]),
+            (["browser extension"], ["plugin"]),
+            (["cli tool"], ["tool"]),
+            (["desktop app"], ["application"]),
+            (["Command-Line Tool"], ["tool"]),  # 规范化之后比较：连字符当作空格，不区分大小写
+            (["cli tool", "web framework"], ["framework", "tool"]),  # 命中的规则都生效，顺序按规则在数组里的顺序
+            # 单个的词一律不是依据，用默认值
+            (["framework", "frameworks", "plugin", "runtime", "tool", "toolkit", "application", "library"], ["library"]),
+        ]
+        for keywords, expected in cases:
+            with self.subTest(keywords=keywords):
+                self.assertEqual(self.facets([], keywords)["role"], expected)
+
+    def test_interface_follows_explicit_phrases(self):
+        cases = [
+            (["cli tool"], ["cli"]),
+            (["cli application"], ["cli"]),
+            (["command line interface"], ["cli", "library"]),  # 提供命令行界面的包同时仍是库
+            (["gui application"], ["gui"]),
+            (["graphical user interface"], ["gui", "library"]),
+            (["web service"], ["web-service"]),
+            (["Web Services"], ["web-service"]),
+            (["api server"], ["web-service"]),
+            (["background daemon"], ["daemon"]),
+            # 单个的词一律不是依据，用默认值
+            (["cli", "gui", "daemon", "web", "server", "interface"], ["library"]),
+        ]
+        for keywords, expected in cases:
+            with self.subTest(keywords=keywords):
+                self.assertEqual(self.facets([], keywords)["interface"], expected)
+        self.assertEqual(self.facets()["interface"], ["library"])
+
+    def test_one_phrase_decides_both_role_and_interface(self):
+        got = self.facets([], ["gui application"])
+        self.assertEqual((got["role"], got["interface"]), (["application"], ["gui"]))
+        got = self.facets([], ["command line interface"])
+        self.assertEqual((got["role"], got["interface"]), (["library"], ["cli", "library"]))
+
+    def test_runtime_role_has_no_rule(self):
+        self.assertEqual(self.facets([], ["runtime", "python runtime"])["role"], ["library"])
+
+    def test_example_package_matches_the_derived_facets(self):
+        package = json.loads((EXAMPLE / "package.json").read_text(encoding="utf-8"))
+        upstream = package["upstream"]
+        got = self.taxonomy.derive_facets("python", upstream["classifiers"], upstream["keywords"], upstream["requires"])
+        # 示例包的四个维度就是推导的结果：command line interface 得出 [cli, library]
+        self.assertEqual(got, {name: package[name] for name in ("role", "interface", "audience", "languages")})
+
+    def test_taxonomy_loader_rejects_bad_rules(self):
+        doc = json.loads((ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+
+        def broken(mutate):
+            copy = json.loads(json.dumps(doc))
+            mutate(copy)
+            return copy
+
+        cases = {
+            "结果里有未知的维度": lambda d: d["facet_rules"]["rules"][0]["result"].update(cost=["x"]),
+            "取值不在词表里": lambda d: d["facet_rules"]["rules"][0]["result"].update(audience=["Kids"]),
+            "match 写了两种信号": lambda d: d["facet_rules"]["rules"][0]["match"].update(keywords=["x"]),
+            "缺少 result": lambda d: d["facet_rules"]["rules"][0].pop("result"),
+            "id 与分类规则重复": lambda d: d["facet_rules"]["rules"][0].update(id=d["rules"][0]["id"]),
+            "默认值不在词表里": lambda d: d["facet_rules"]["defaults"]["python"].update(role=["kernel"]),
+            "没有 other 分类": lambda d: [c for c in d["categories"] if c["id"] == "other"][0].update(id="misc"),
+            "priority 不是整数": lambda d: d["rules"][0].update(priority="100"),
+        }
+        for label, mutate in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(V.SpecError):
+                    V.Taxonomy(broken(mutate), "taxonomy.json")
+        V.Taxonomy(broken(lambda d: d.pop("facet_rules")), "taxonomy.json")  # 没有这一节的词表照常可用
+
+
+class TestTaxonomyMatchChecks(unittest.TestCase):
+    """分类规则和维度规则的匹配条件只能写 classifiers、keywords、requires 中的信号，写法必须是字符串的数组、
+    每项去掉首尾空白后不为空：读词表的自检和 gen-taxonomy 的自检都检查。"""
+
+    RULE = "py-kw-machine-learning"  # 只按关键词判断的规则
+    FACET_RULE = "py-facet-keyword-framework"
+
+    def test_loader_rejects_bad_matches_in_classification_rules(self):
+        doc = json.loads((ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+        self.assertEqual(list(next(r for r in doc["rules"] if r["id"] == self.RULE)["match"]), ["keywords"])
+
+        def broken(mutate):
+            copy = json.loads(json.dumps(doc))
+            mutate(next(r for r in copy["rules"] if r["id"] == self.RULE))
+            return copy
+
+        cases = {
+            "信号名未知": lambda r: r["match"].update(keyword=r["match"].pop("keywords")),
+            "没有 match": lambda r: r.pop("match"),
+            "match 是空的": lambda r: r.update(match={}),
+            "信号下没有写法": lambda r: r["match"].update(keywords=[]),
+            "写法是空字符串": lambda r: r["match"].update(keywords=[""]),
+            "写法只有空白": lambda r: r["match"].update(keywords=[" ", "\t"]),
+            "写法里有非字符串": lambda r: r["match"].update(keywords=["machine learning", 1]),
+            "写法不是数组": lambda r: r["match"].update(keywords="machine learning"),
+        }
+        for label, mutate in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(V.SpecError):
+                    V.Taxonomy(broken(mutate), "taxonomy.json")
+        # 写几种信号是可以的；写法两端的空白不算问题
+        V.Taxonomy(broken(lambda r: r["match"].update(classifiers=["Topic :: Scientific/Engineering :: Mathematics"])), "taxonomy.json")
+        V.Taxonomy(broken(lambda r: r["match"].update(keywords=[" machine learning "])), "taxonomy.json")
+
+    def test_loader_rejects_bad_matches_in_facet_rules(self):
+        doc = json.loads((ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+
+        def broken(patterns):
+            copy = json.loads(json.dumps(doc))
+            next(r for r in copy["facet_rules"]["rules"] if r["id"] == self.FACET_RULE)["match"].update(keywords=patterns)
+            return copy
+
+        for patterns in ([], [""], [" "], ["web framework", 1], "web framework"):
+            with self.subTest(patterns=patterns):
+                with self.assertRaises(V.SpecError):
+                    V.Taxonomy(broken(patterns), "taxonomy.json")
+        V.Taxonomy(broken([" web framework "]), "taxonomy.json")  # 写法两端的空白不算问题
+
+    def test_gen_taxonomy_self_check_rejects_bad_matches(self):
+        def rule(gen):
+            return next(r for r in gen.RULES if r[0] == self.RULE)
+
+        def replace_match(gen, match):
+            for i, r in enumerate(gen.RULES):
+                if r[0] == self.RULE:
+                    gen.RULES[i] = r[:3] + (match,) + r[4:]
+
+        def facet_rule(gen):
+            return next(r for r in gen.FACET_RULES if r[0] == self.FACET_RULE)
+
+        cases = {
+            "分类规则的信号名未知": lambda gen: rule(gen)[3].update(keyword=rule(gen)[3].pop("keywords")),
+            "分类规则的信号下没有写法": lambda gen: rule(gen)[3].update(keywords=[]),
+            "分类规则的写法是空字符串": lambda gen: rule(gen)[3].update(keywords=[""]),
+            "分类规则的写法只有空白": lambda gen: rule(gen)[3].update(keywords=[" "]),
+            "分类规则的写法里有非字符串": lambda gen: rule(gen)[3].update(keywords=["machine learning", 1]),
+            "分类规则的 match 是空的": lambda gen: replace_match(gen, {}),
+            "维度规则写了两种信号": lambda gen: facet_rule(gen)[3].update(requires=["x"]),
+            "维度规则的信号名未知": lambda gen: facet_rule(gen)[3].update(keyword=facet_rule(gen)[3].pop("keywords")),
+            "维度规则的信号下没有写法": lambda gen: facet_rule(gen)[3].update(keywords=[]),
+            "维度规则的写法里有空字符串": lambda gen: facet_rule(gen)[3].update(keywords=["x", ""]),
+            "维度规则的写法只有空白": lambda gen: facet_rule(gen)[3].update(keywords=[" "]),
+            "维度规则的写法里有非字符串": lambda gen: facet_rule(gen)[3].update(keywords=["x", 1]),
+            "维度规则的写法不是数组": lambda gen: facet_rule(gen)[3].update(keywords="web framework"),
+        }
+        for label, mutate in cases.items():
+            gen = _load_module("ohos_ports_spec_gen_taxonomy", ROOT / "tools" / "gen-taxonomy")
+            mutate(gen)
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                gen._check_consistent()
+        gen = _load_module("ohos_ports_spec_gen_taxonomy", ROOT / "tools" / "gen-taxonomy")
+        gen._check_consistent()  # 仓库里的数据通过自检
+
+
+class TestAutoClassificationCheck(unittest.TestCase):
+    """category_source 是 auto 时，校验工具按规则重现分类并与文件比较，不一致报告 taxonomy/auto-mismatch。"""
+
+    def setUp(self):
+        self.package = json.loads((EXAMPLE / "package.json").read_text(encoding="utf-8"))
+        self.ctx = V.Context()
+
+    def check(self, base, mutate):
+        doc = json.loads(json.dumps(base))
+        mutate(doc)
+        return V.check_package(doc, self.ctx, V.Where())
+
+    def codes(self, base, mutate):
+        return [(i.code, i.path) for i in self.check(base, mutate)]
+
+    def test_reproduced_classification_passes(self):
+        self.assertEqual(self.codes(self.package, lambda d: None), [])
+        # 二级主题按集合比较，顺序不同不算不一致
+        auto = json.loads((FIXTURES / "files" / "valid" / "package.auto-keywords.json").read_text(encoding="utf-8"))
+        self.assertEqual(auto["topics"], ["deep-learning", "machine-learning"])
+        self.assertEqual(self.codes(auto, lambda d: d.update(topics=list(reversed(d["topics"])))), [])
+
+    def test_mismatches_are_reported_with_a_hint(self):
+        self.assertEqual(
+            self.codes(self.package, lambda d: d.update(category="data-science", topics=["statistics"])),
+            [("taxonomy/auto-mismatch", "/category"), ("taxonomy/auto-mismatch", "/topics")],
+        )
+        issues = self.check(self.package, lambda d: d.update(category="data-science", topics=["statistics"]))
+        self.assertIn("science-engineering", issues[0].message)
+        self.assertIn("manual", issues[0].message)
+        self.assertEqual(self.codes(self.package, lambda d: d.update(topics=[])), [("taxonomy/auto-mismatch", "/topics")])
+
+    def test_skipped_when_the_recorded_values_are_not_in_the_taxonomy(self):
+        self.assertEqual(self.codes(self.package, lambda d: d.update(category="ml")), [("taxonomy/category", "/category")])
+        self.assertEqual(self.codes(self.package, lambda d: d.update(topics=["testing"])), [("taxonomy/topic", "/topics/0")])
+
+    def test_skipped_for_manual_entries_and_other_taxonomy_versions(self):
+        self.assertEqual(
+            self.codes(self.package, lambda d: d.update(category_source="manual", category="data-science", topics=["statistics"], notes="人工归类。")),
+            [],
+        )
+        self.assertEqual(
+            self.codes(self.package, lambda d: d.update(taxonomy_version=99, category="data-science", topics=["statistics"])),
+            [("taxonomy/version", "/taxonomy_version")],
+        )
+
+    def test_missing_basis_is_reported_for_auto_entries(self):
+        # upstream 里缺 keywords 或 requires 时无法重现：缺哪个报哪个，不再核对分类是否一致
+        self.assertEqual(self.codes(self.package, lambda d: d["upstream"].pop("keywords")), [("taxonomy/basis-missing", "/upstream/keywords")])
+        self.assertEqual(self.codes(self.package, lambda d: d["upstream"].pop("requires")), [("taxonomy/basis-missing", "/upstream/requires")])
+        issues = self.check(self.package, lambda d: d.update(category="data-science", topics=["statistics"], upstream={"classifiers": []}))
+        self.assertEqual(
+            [(i.code, i.path) for i in issues],
+            [("taxonomy/basis-missing", "/upstream/keywords"), ("taxonomy/basis-missing", "/upstream/requires")],
+        )
+        self.assertIn("tools/classify", issues[0].message)
+        # manual 的条目不要求这两项；词表版本不是当前版本时只有 taxonomy/version 警告
+        self.assertEqual(
+            self.codes(self.package, lambda d: (d["upstream"].pop("keywords"), d.update(category_source="manual", notes="人工归类。"))),
+            [],
+        )
+        self.assertEqual(
+            self.codes(self.package, lambda d: (d["upstream"].pop("requires"), d.update(taxonomy_version=99))),
+            [("taxonomy/version", "/taxonomy_version")],
+        )
+
+
+class TestClassifyTool(unittest.TestCase):
+    """tools/classify：按规则重现分类并推导四个维度；默认只显示，--write 才写入。"""
+
+    LABELS = ("category", "topics", "role", "interface", "audience", "languages")
+
+    def setUp(self):
+        self.gen = _load_module("ohos_ports_spec_classify", ROOT / "tools" / "classify")
+        self.example = json.loads((EXAMPLE / "package.json").read_text(encoding="utf-8"))
+
+    def run_tool(self, args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.gen.main(["--ecosystem", "python"] + [str(a) for a in args])
+        return code, out.getvalue(), err.getvalue()
+
+    @staticmethod
+    def write(root, name, doc):
+        path = Path(root) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return path
+
+    def draft(self, name, classifiers, keywords, requires):
+        """新包的草稿：只有骨架，分类字段和四个维度都没有。"""
+        return {
+            "schema_version": 1,
+            "kind": "package",
+            "name": name,
+            "keywords": ["search-term"],
+            "upstream": {
+                "registry_url": "https://example.invalid/pypi/%s/" % name,
+                "homepage": None,
+                "source_repo": "https://example.invalid/git/%s.git" % name,
+                "summary": None,
+                "license": None,
+                "classifiers": classifiers,
+                "keywords": keywords,
+                "requires": requires,
+                "harvested_at": "2026-12-28T00:00:00Z",
+            },
+        }
+
+    def test_show_mode_reports_without_writing(self):
+        wrong = json.loads(json.dumps(self.example))
+        wrong.update(category="data-science", topics=["statistics"], role=["tool"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(tmp, "package.json", wrong)
+            before = path.read_bytes()
+            code, out, err = self.run_tool([path])
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("science-engineering；二级主题  mathematics", out)
+            self.assertIn("--write 会改动：category、topics", out)
+            self.assertIn("已有值不覆盖：role（文件 tool；推导 library）", out)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_json_output(self):
+        code, out, err = self.run_tool(["--json", EXAMPLE / "package.json"])
+        self.assertEqual((code, err), (0, ""))
+        body = json.loads(out)
+        self.assertEqual(sorted(body), ["ecosystem", "ok", "packages", "taxonomy_version", "tool_version"])
+        self.assertEqual((body["ok"], body["ecosystem"], body["taxonomy_version"]), (True, "python", V.load_taxonomy(ROOT / "taxonomy.json").version))
+        entry = body["packages"][0]
+        self.assertEqual(
+            (entry["category"], entry["topics"], entry["role"], entry["interface"], entry["audience"], entry["languages"]),
+            ("science-engineering", ["mathematics"], ["library"], ["cli", "library"], ["Developers", "Education"], ["c", "python"]),
+        )
+        self.assertEqual((entry["written"], entry["changes"], entry["issues"]), (False, {}, []))
+
+    def test_write_corrects_auto_entries(self):
+        wrong = json.loads(json.dumps(self.example))
+        wrong.update(category="data-science", topics=["statistics"], taxonomy_version=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(tmp, "package.json", wrong)
+            code, out, err = self.run_tool([path, "--write"])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("已写入：category、topics", out)
+            text = path.read_text(encoding="utf-8")
+            after = json.loads(text)
+            self.assertEqual((after["category"], after["topics"], after["category_source"]), ("science-engineering", ["mathematics"], "auto"))
+            # 排版：两个空格缩进、非 ASCII 字符不转义、文件末尾一个换行；字段顺序不变
+            self.assertEqual(text, json.dumps(after, ensure_ascii=False, indent=2) + "\n")
+            self.assertIn("计算斐波那契数列的小库", text)
+            self.assertEqual(list(after), list(wrong))
+            # 四个维度已有值，不动
+            self.assertEqual(after["interface"], wrong["interface"])
+
+    def test_manual_entries_keep_their_classification(self):
+        manual = json.loads(json.dumps(self.example))
+        manual.update(category_source="manual", category="data-science", topics=["statistics"], notes="按用途人工归类。")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(tmp, "package.json", manual)
+            before = path.read_bytes()
+            code, out, err = self.run_tool([path, "--write"])
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("category_source 是 manual，分类字段不动", out)
+            self.assertEqual(path.read_bytes(), before)
+            # manual 的包也填空的维度
+            del manual["audience"]
+            path = self.write(tmp, "package.json", manual)
+            self.run_tool([path, "--write"])
+            after = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((after["category"], after["audience"]), ("data-science", ["Developers", "Education"]))
+
+    def test_write_fills_a_draft_in_schema_order(self):
+        doc = self.draft("torch-vision-demo", ["Topic :: Scientific/Engineering :: Image Processing", "Programming Language :: Python :: 3"], ["Computer-Vision"], ["torch"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(tmp, "package.json", doc)
+            code, out, err = self.run_tool([path, "--write"])
+            self.assertEqual(code, 0, out + err)
+            after = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((after["category"], after["topics"], after["category_source"]), ("graphics-media", ["image-processing"], "auto"))
+            self.assertNotIn("audience", after)  # 没有 Intended Audience 分类器，这个维度不填
+            # 顶层字段按 package.schema.json 里 properties 的顺序排列
+            self.assertEqual([f for f in after if f in self.gen.property_order()], [f for f in self.gen.property_order() if f in after])
+            self.assertEqual(list(after)[-1], "upstream")
+            # 写过之后再运行：不再改动
+            self.assertIn("--write 不改动任何字段", self.run_tool([path])[1])
+
+    def test_facets_are_filled_only_when_empty_unless_overwrite(self):
+        doc = self.draft("starlamp-fft", ["Topic :: Scientific/Engineering"], ["web framework"], [])
+        doc["role"] = ["tool"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(tmp, "package.json", doc)
+            self.run_tool([path, "--write"])
+            after = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((after["role"], after["interface"], after["languages"]), (["tool"], ["library"], ["python"]))  # 已有值不动，空的填上
+            self.run_tool([path, "--write", "--overwrite-facets"])
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["role"], ["framework"])
+
+    def test_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            no_basis = json.loads(json.dumps(self.example))
+            del no_basis["upstream"]["requires"]
+            missing = self.write(tmp, "missing/package.json", no_basis)
+            code, out, err = self.run_tool([missing])
+            self.assertEqual((code, "classify/basis-missing" in out), (1, True))  # 依据不全：处理不了
+            code, out, err = self.run_tool([EXAMPLE / "1.2.0" / "port.json"])
+            self.assertEqual((code, "classify/not-package" in out), (1, True))
+            broken = Path(tmp) / "taxonomy.json"
+            broken.write_text("{", encoding="utf-8")
+            code, out, err = self.run_tool(["--taxonomy", broken, EXAMPLE / "package.json"])
+            self.assertEqual((code, "分类词表有问题" in err), (2, True))
+        # 用法错误：退出码 2（没有给 --ecosystem；词表里没有这个生态的规则）
+        self.assertEqual(self.main_output([str(EXAMPLE / "package.json")])[0], 2)
+        self.assertEqual(self.main_output(["--ecosystem", "rust", str(EXAMPLE / "package.json")])[0], 2)
+
+    def main_output(self, args):
+        """在进程内原样运行分类工具的 main()（不自动加 --ecosystem python，与 run_tool 不同），返回 (退出码, 标准输出, 标准错误)。"""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.gen.main([str(a) for a in args])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_usage_errors_output_json(self):
+        """用法错误以退出码 2 结束；加了 --json 时标准输出是一个对象（tool_version、ok、error），与校验工具相同。
+        说明错误的文字同时写在标准错误里；没有 --json 时标准输出是空的。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            package = self.write(tmp, "package.json", self.example)
+            cases = [
+                (["--ecosystem", "python", "--json", "--bogus"], "--bogus"),
+                (["--ecosystem", "python", "--repo", tmp, "--json", package], "不能同时给出"),
+                (["--ecosystem", "python", "--bogus", "--json"], "--bogus"),  # --json 写在出错的参数后面也一样
+                (["--ecosystem", "python", "--json"], "请给出"),  # 没有指定目标
+                (["--ecosystem", "rust", "--json", package], "rust"),  # 词表里没有这个生态的规则
+                (["--json", package], "--ecosystem"),  # 没有给 --ecosystem
+            ]
+            for args, text in cases:
+                with self.subTest(args=args):
+                    code, out, err = self.main_output(args)
+                    self.assertEqual(code, 2)
+                    body = json.loads(out)
+                    self.assertEqual(sorted(body), ["error", "ok", "tool_version"])
+                    self.assertEqual((body["tool_version"], body["ok"]), (V.__version__, False))
+                    self.assertEqual(sorted(body["error"]), ["kind", "message"])
+                    self.assertEqual(body["error"]["kind"], "usage")
+                    self.assertIn(text, body["error"]["message"])
+                    self.assertIn("error:", err)
+        code, out, err = self.main_output(["--ecosystem", "rust", str(EXAMPLE / "package.json")])  # 不加 --json
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("error:", err)
+        # 在真实的进程里也一样
+        tool = str(ROOT / "tools" / "classify")
+        for args in (["--ecosystem", "python", "--js", "--bogus"], ["--ecosystem", "rust", "--json=1", str(EXAMPLE / "package.json")]):
+            with self.subTest(process_args=args):
+                proc = subprocess.run([sys.executable, tool] + args, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(json.loads(proc.stdout)["error"]["kind"], "usage")
+                self.assertIn("error:", proc.stderr)
+
+    def test_ok_fixture_repo_is_fully_processed(self):
+        # 三个包都有 keywords 和 requires（manual 的 starlamp-fft 也由采集工具写入），没有处理不了的
+        code, out, err = self.run_tool(["--repo", FIXTURES / "repo" / "ok" / "repo"])
+        self.assertEqual((code, "classify/basis-missing" in out, "处理了 3 个包" in out), (0, False, True), out + err)
+
+    def test_repo_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(tmp, "packages/a/alpha-util/package.json", self.draft("alpha-util", [], [], []))
+            self.write(tmp, "packages/b/beta-lib/package.json", self.draft("beta-lib", [], [], []))
+            self.write(tmp, "packages/b/beta-lib/1.0.0/port.json", {"kind": "port"})  # 版本目录里的文件不是目标
+            code, out, err = self.run_tool(["--repo", tmp, "--write"])
+            self.assertEqual(code, 0, out + err)
+            self.assertEqual(out.count("已写入："), 2)
+            self.assertEqual(json.loads((Path(tmp) / "packages" / "a" / "alpha-util" / "package.json").read_text(encoding="utf-8"))["category"], "other")
+            # 没有 packages/<首字符>/<包名>/package.json 的目录：用法错误，退出码 2
+            code, out, err = self.main_output(["--ecosystem", "python", "--repo", str(EXAMPLE)])
+            self.assertEqual((code, "没有 packages/<首字符>/<包名>/package.json" in err), (2, True))
+
+
 class TestRepoJsonConvention(unittest.TestCase):
     """仓库里的 JSON 文件都遵守通用约定：UTF-8、两个空格缩进、文件末尾一个换行、没有重复键。"""
 

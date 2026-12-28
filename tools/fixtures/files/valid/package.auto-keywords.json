@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "kind": "package",
+  "name": "moonkite-fib",
+  "category": "ai-ml",
+  "category_source": "auto",
+  "topics": [
+    "deep-learning",
+    "machine-learning"
+  ],
+  "role": [
+    "library"
+  ],
+  "interface": [
+    "cli",
+    "library"
+  ],
+  "languages": [
+    "python"
+  ],
+  "keywords": [
+    "example",
+    "fibonacci"
+  ],
+  "taxonomy_version": 1,
+  "maintainers": [
+    {
+      "account": "moonkite-maintainers",
+      "email": "moonkite-maintainers@example.invalid",
+      "url": "https://example.invalid/moonkite-maintainers"
+    }
+  ],
+  "notes": "虚构的示例包，用来演示适配仓库的目录和元数据格式。名称、地址、哈希都是编造的。",
+  "upstream": {
+    "registry_url": "https://example.invalid/pypi/moonkite-fib/",
+    "homepage": "https://example.invalid/moonkite-fib/",
+    "source_repo": "https://example.invalid/git/moonkite-fib.git",
+    "summary": "计算斐波那契数列的小库（虚构的示例）。",
+    "license": "MIT",
+    "classifiers": [],
+    "keywords": [
+      "Machine-Learning",
+      "neural networks"
+    ],
+    "requires": [
+      "Torch"
+    ],
+    "harvested_at": "2026-12-26T00:00:00Z"
+  }
+}

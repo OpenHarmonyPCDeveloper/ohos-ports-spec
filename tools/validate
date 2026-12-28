@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, NoReturn, Optional, Sequence, Set, Tuple
 from urllib.parse import unquote
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 TOOL_DIR = Path(__file__).resolve().parent
 SPEC_ROOT = TOOL_DIR.parent
@@ -1037,6 +1037,63 @@ SUPPORTED_KEYWORDS = frozenset(
 # --------------------------------------------------------------------------
 # 分类词表
 # --------------------------------------------------------------------------
+FACET_NAMES = ("role", "interface", "audience", "languages")
+SIGNALS = ("classifiers", "keywords", "requires")
+# 优先级不超过这个值的规则是兜底规则（只写了上级分类器、通用工具等）：有更具体的规则命中时不生效
+FALLBACK_PRIORITY = 30
+
+
+def _normalize_keyword(text: str) -> str:
+    """关键词的规范化：小写，连续的非字母数字字符换成一个空格，首尾的空白去掉。字母数字按 Unicode 判断。"""
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in text.lower()).split())
+
+
+def _phrase_in(text: str, phrase: str) -> bool:
+    """phrase（规范化之后的一个或几个词）是否作为连续的、完整的词出现在 text 里；两者都已经规范化。"""
+    words, wanted = text.split(), phrase.split()
+    return bool(wanted) and any(words[i : i + len(wanted)] == wanted for i in range(len(words) - len(wanted) + 1))
+
+
+def _normalize_requirement(name: str) -> str:
+    """依赖包名的规范化：小写，连续的 -、_、. 换成 -（Python 的 PEP 503）。"""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _classifier_matches(classifier: str, pattern: str) -> bool:
+    """分类器的前缀匹配：等于规则里的写法，或者以“规则里的写法 + ` :: `”开头。"""
+    return classifier == pattern or classifier.startswith(pattern + " :: ")
+
+
+def _strings(value: Any) -> List[str]:
+    return [x for x in _as_list(value) if isinstance(x, str)]
+
+
+def _rule_hits(rule: Dict[str, Any], classifiers: List[str], keywords: List[str], requires: List[str]) -> bool:
+    """规则是否命中。match 里写了的信号都要命中；同一种信号里有任意一项命中即可。keywords 的元素都已规范化。"""
+    match = _as_dict(rule.get("match"))
+    if not match:
+        return False
+    for signal, patterns in match.items():
+        patterns = _strings(patterns)
+        if signal == "classifiers":
+            hit = any(_classifier_matches(c, p) for c in classifiers for p in patterns)
+        elif signal == "keywords":
+            patterns = [_normalize_keyword(p) for p in patterns]
+            hit = any(_phrase_in(k, p) for k in keywords for p in patterns)
+        elif signal == "requires":
+            hit = any(_normalize_requirement(r) == _normalize_requirement(p) for r in requires for p in patterns)
+        else:
+            hit = False
+        if not hit:
+            return False
+    return True
+
+
+def _priority(rule: Dict[str, Any]) -> int:
+    priority = rule.get("priority")
+    return priority if isinstance(priority, int) and not isinstance(priority, bool) else 0
+
+
 class Taxonomy:
     def __init__(self, doc: Any, source: str):
         self.source = source
@@ -1046,10 +1103,12 @@ class Taxonomy:
         self.categories: Dict[str, Dict[str, str]] = {}
         self.facets: Dict[str, Set[str]] = {}
         self.rules = _as_list(doc.get("rules"))
+        self.facet_rules = _as_list(_as_dict(doc.get("facet_rules")).get("rules"))
+        self.facet_defaults: Dict[str, Dict[str, List[str]]] = {}
         for c in _as_list(doc.get("categories")):
             cid = _as_dict(c).get("id")
             if not isinstance(cid, str):
-                raise SpecError("分类词表 %s 里有不合格的 categories 条目" % source)
+                raise SpecError("分类词表 %s 里不合格的 categories 条目" % source)
             topics: Dict[str, str] = {}
             for t in _as_list(_as_dict(c).get("topics")):
                 tid = _as_dict(t).get("id")
@@ -1065,6 +1124,8 @@ class Taxonomy:
                     values.add(vid)
             self.facets[fid] = values
         # 词表自身的一致性
+        if "other" not in self.categories:
+            raise SpecError("分类词表 %s 里没有 other 分类，它是没有规则命中时的一级分类" % source)
         ids: Set[str] = set()
         for r in self.rules:
             rule = _as_dict(r)
@@ -1072,6 +1133,9 @@ class Taxonomy:
             if rid in ids:
                 raise SpecError("分类词表 %s 里规则 id %r 重复" % (source, rid))
             ids.add(rid)
+            if not isinstance(rule.get("priority"), int) or isinstance(rule.get("priority"), bool):
+                raise SpecError("分类词表 %s 里规则 %s 的 priority 不是整数" % (source, rid))
+            self._check_match(rule, "规则 %s" % rid, single=False)
             result = _as_dict(rule.get("result"))
             cat = result.get("category")
             if cat not in self.categories:
@@ -1082,6 +1146,110 @@ class Taxonomy:
                         "分类词表 %s 里规则 %s 的主题 %s 不属于分类 %s"
                         % (source, rid, _show(t), cat)
                     )
+        for r in self.facet_rules:
+            rule = _as_dict(r)
+            rid = rule.get("id")
+            if rid in ids:
+                raise SpecError("分类词表 %s 里规则 id %r 重复" % (source, rid))
+            ids.add(rid)
+            if not _as_dict(rule.get("match")) or not _as_dict(rule.get("result")):
+                raise SpecError("分类词表 %s 里维度规则 %s 缺少 match 或 result" % (source, rid))
+            self._check_match(rule, "维度规则 %s" % rid, single=True)
+            for facet_name, values in _as_dict(rule.get("result")).items():
+                self._check_facet_values(facet_name, values, "维度规则 %s" % rid)
+        for ecosystem, defaults in _as_dict(_as_dict(doc.get("facet_rules")).get("defaults")).items():
+            for facet_name, values in _as_dict(defaults).items():
+                self.facet_defaults.setdefault(ecosystem, {})[facet_name] = self._check_facet_values(facet_name, values, "生态 %s 的默认值" % ecosystem)
+
+    def _check_match(self, rule: Dict[str, Any], where: str, single: bool) -> None:
+        """匹配条件（match）的写法：至少写一种信号，信号名只能是 classifiers、keywords、requires（single 时只能写一种）；
+        每种信号下的写法必须是字符串的数组，每项去掉首尾空白后不为空。有问题时抛 SpecError。"""
+        match = _as_dict(rule.get("match"))
+        signals = list(match)
+        if not signals or set(signals) - set(SIGNALS):
+            raise SpecError("分类词表 %s 里%s 的 match 只能写 classifiers、keywords、requires 中的信号，且至少写一种" % (self.source, where))
+        if single and len(signals) != 1:
+            raise SpecError("分类词表 %s 里%s 的 match 只能写一种信号（%s）" % (self.source, where, "、".join(SIGNALS)))
+        for signal in signals:
+            patterns = _as_list(match[signal])
+            if not patterns or not all(isinstance(p, str) and p.strip() for p in patterns):
+                raise SpecError(
+                    "分类词表 %s 里%s 的匹配条件 %s 必须是字符串的数组，每项去掉首尾空白后不为空" % (self.source, where, signal)
+                )
+
+    def _check_facet_values(self, facet_name: str, values: Any, where: str) -> List[str]:
+        """维度的取值必须都在词表里，返回这些取值（字符串列表）；有问题时抛 SpecError。"""
+        valid = self.facets.get(facet_name)
+        if valid is None:
+            raise SpecError("分类词表 %s 里%s指向不存在的维度 %s" % (self.source, where, _show(facet_name)))
+        cleaned = _strings(values)
+        if not cleaned:
+            raise SpecError("分类词表 %s 里%s没有给维度 %s 取值" % (self.source, where, facet_name))
+        for v in cleaned:
+            if v not in valid:
+                raise SpecError("分类词表 %s 里%s给维度 %s 的取值 %s 不在词表里" % (self.source, where, facet_name, _show(v)))
+        return cleaned
+
+    def classify(self, ecosystem: Optional[str], classifiers: Any, keywords: Any, requires: Any) -> Dict[str, Any]:
+        """按 rules 重现一级分类和二级主题。ecosystem 是 None 时用所有生态的规则。
+
+        返回 category、topics 和命中的规则 id。规则见 docs/分类词表.md 的“自动分类规则”。"""
+        classifiers, keywords, requires = _strings(classifiers), [_normalize_keyword(k) for k in _strings(keywords)], _strings(requires)
+        hits = [
+            _as_dict(r)
+            for r in self.rules
+            if (ecosystem is None or _as_dict(r).get("ecosystem") == ecosystem)
+            and _rule_hits(r, classifiers, keywords, requires)
+        ]
+        if any(_priority(r) > FALLBACK_PRIORITY for r in hits):
+            hits = [r for r in hits if _priority(r) > FALLBACK_PRIORITY]  # 兜底规则不参与合并
+        if not hits:
+            return {"category": "other", "topics": [], "rules": []}
+        top = max(_priority(r) for r in hits)
+        best = next(r for r in hits if _priority(r) == top)  # 并列时数组里靠前的优先
+        category = _as_dict(best.get("result")).get("category")
+        topics: List[str] = []
+        for r in hits:
+            for t in _as_list(_as_dict(r.get("result")).get("topics")):
+                if _as_dict(r.get("result")).get("category") == category and t not in topics:
+                    topics.append(t)
+        return {"category": category, "topics": topics, "rules": [r.get("id") for r in hits]}
+
+    def derive_facets(self, ecosystem: str, classifiers: Any, keywords: Any, requires: Any) -> Dict[str, List[str]]:
+        """按 facet_rules 推导四个维度的取值。没有命中的维度用该生态的默认值；没有默认值时是空列表。
+
+        按分类器的规则：每条上游分类器只取匹配它的规则里写法最长的（写法一样长的都取）。
+        按关键词、依赖的规则：命中的都生效。结果按规则在数组里的顺序。"""
+        classifiers, keywords = _strings(classifiers), [_normalize_keyword(k) for k in _strings(keywords)]
+        requires = _strings(requires)
+        rules = [_as_dict(r) for r in self.facet_rules if r.get("ecosystem") == ecosystem]
+        out: Dict[str, List[str]] = {name: [] for name in FACET_NAMES}
+
+        def add(rule: Dict[str, Any]) -> None:
+            for facet_name, values in _as_dict(rule.get("result")).items():
+                for v in _strings(values):
+                    if v not in out[facet_name]:
+                        out[facet_name].append(v)
+
+        for rule in rules:
+            if "classifiers" not in _as_dict(rule.get("match")) and _rule_hits(rule, classifiers, keywords, requires):
+                add(rule)
+        by_classifier = [r for r in rules if "classifiers" in _as_dict(r.get("match"))]
+        lengths: Dict[Tuple[int, str], int] = {}  # (规则的序号, 上游分类器) → 这条规则里匹配它的最长写法的长度
+        best: Dict[str, int] = {}  # 上游分类器 → 所有规则里匹配它的最长写法
+        for i, rule in enumerate(by_classifier):
+            for c in classifiers:
+                n = max((len(p) for p in _strings(_as_dict(rule.get("match"))["classifiers"]) if _classifier_matches(c, p)), default=0)
+                if n:
+                    lengths[(i, c)] = n
+                    best[c] = max(best.get(c, 0), n)
+        for i, rule in enumerate(by_classifier):
+            if any(lengths.get((i, c)) == n for c, n in best.items()):
+                add(rule)
+        for facet_name, values in self.facet_defaults.get(ecosystem, {}).items():
+            if not out[facet_name]:
+                out[facet_name] = list(values)
+        return out
 
     def category_issues(self, category: Any, topics: Any, base: str = "/") -> List[Issue]:
         if category not in self.categories:
@@ -1518,9 +1686,69 @@ def _check_test_decl(test: Dict[str, Any], ctx: Context, version_dir: Optional[P
     return issues
 
 
+def _check_auto_basis(doc: Dict[str, Any], ctx: Context) -> List[Issue]:
+    """category_source 是 auto 时，upstream 里必须有 keywords 和 requires，缺哪个报哪个（taxonomy/basis-missing）。
+
+    只在包的 taxonomy_version 是当前版本时检查（否则只有 taxonomy/version 警告）。
+    category_source 是 manual 的包不按规则重现分类，不要求这两项。"""
+    if doc.get("category_source") != "auto" or doc.get("taxonomy_version") != ctx.taxonomy.version:
+        return []
+    upstream = _as_dict(doc.get("upstream"))
+    issues: List[Issue] = []
+    for name in ("keywords", "requires"):
+        if not isinstance(upstream.get(name), list):
+            issues.append(
+                error(
+                    "taxonomy/basis-missing",
+                    "category_source 是 auto，但 upstream 里没有 %s，无法按分类词表的规则重现分类；"
+                    "采集工具补上上游快照后，运行 tools/classify 重新分类" % name,
+                    "/upstream/" + name,
+                )
+            )
+    return issues
+
+
+def _check_auto_classification(doc: Dict[str, Any], ctx: Context, recorded_is_valid: bool) -> List[Issue]:
+    """category_source 是 auto 时，一级分类和二级主题必须与按分类词表的规则重现的结果一致，不一致报告错误。
+
+    只在下面条件都成立时核对：记录的分类和主题本身在词表里（否则先报 taxonomy/category、taxonomy/topic），
+    包的 taxonomy_version 是当前版本（否则只有 taxonomy/version 警告），upstream 里有 keywords 和 requires
+    （否则只报 taxonomy/basis-missing）。四个维度不核对。"""
+    if doc.get("category_source") != "auto" or doc.get("taxonomy_version") != ctx.taxonomy.version or not recorded_is_valid:
+        return []
+    upstream = _as_dict(doc.get("upstream"))
+    keywords, requires = upstream.get("keywords"), upstream.get("requires")
+    if not (isinstance(keywords, list) and isinstance(requires, list)):
+        return []
+    expected = ctx.taxonomy.classify(None, upstream.get("classifiers"), keywords, requires)
+    hint = "要采用不同的结果，把 category_source 改成 manual 并在 notes 里写明原因"
+    issues: List[Issue] = []
+    if expected["category"] != doc.get("category"):
+        issues.append(
+            error(
+                "taxonomy/auto-mismatch",
+                "category_source 是 auto，但按分类词表的规则重现的一级分类是 %s，文件里是 %s（命中的规则：%s）。%s"
+                % (expected["category"], _show(doc.get("category")), "、".join(expected["rules"]) or "无", hint),
+                "/category",
+            )
+        )
+    recorded = [t for t in _as_list(doc.get("topics")) if isinstance(t, str)]
+    if set(expected["topics"]) != set(recorded):
+        issues.append(
+            error(
+                "taxonomy/auto-mismatch",
+                "category_source 是 auto，但二级主题与按分类词表的规则重现的结果不一致：重现的结果是 %s，文件里是 %s。%s"
+                % (_show(expected["topics"]), _show(recorded), hint),
+                "/topics",
+            )
+        )
+    return issues
+
+
 def check_package(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
-    issues.extend(ctx.taxonomy.category_issues(doc.get("category"), doc.get("topics")))
+    category_issues = ctx.taxonomy.category_issues(doc.get("category"), doc.get("topics"))
+    issues.extend(category_issues)
     for facet in ("role", "interface", "audience", "languages"):
         if facet in doc:
             issues.extend(ctx.taxonomy.facet_issues(facet, doc[facet], "/" + facet))
@@ -1533,6 +1761,8 @@ def check_package(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue
                 "/taxonomy_version",
             )
         )
+    issues.extend(_check_auto_basis(doc, ctx))
+    issues.extend(_check_auto_classification(doc, ctx, not category_issues))
     if where.package is not None and doc.get("name") != where.package:
         issues.extend(_check_identity(doc, where))
     return issues

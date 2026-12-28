@@ -7341,5 +7341,1167 @@
         ]
       }
     }
-  ]
+  ],
+  "facet_rules": {
+    "description": "四个维度的推导规则，按生态区分，由 tools/classify 使用；含义见 docs/分类词表.md 的“维度的推导规则”。",
+    "defaults": {
+      "python": {
+        "role": [
+          "library"
+        ],
+        "interface": [
+          "library"
+        ],
+        "languages": [
+          "python"
+        ]
+      }
+    },
+    "rules": [
+      {
+        "id": "py-facet-audience-customer-service",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Customer Service。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Customer Service"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Customer Service"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-developers",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Developers。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Developers"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Developers"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-education",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Education。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Education"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Education"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-end-users-desktop",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: End Users/Desktop。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: End Users/Desktop"
+          ]
+        },
+        "result": {
+          "audience": [
+            "End Users/Desktop"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-financial-and-insurance-industry",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Financial and Insurance Industry。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Financial and Insurance Industry"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Financial and Insurance Industry"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-healthcare-industry",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Healthcare Industry。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Healthcare Industry"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Healthcare Industry"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-information-technology",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Information Technology。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Information Technology"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Information Technology"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-legal-industry",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Legal Industry。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Legal Industry"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Legal Industry"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-manufacturing",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Manufacturing。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Manufacturing"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Manufacturing"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-other-audience",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Other Audience。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Other Audience"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Other Audience"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-science-research",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Science/Research。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Science/Research"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Science/Research"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-system-administrators",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: System Administrators。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: System Administrators"
+          ]
+        },
+        "result": {
+          "audience": [
+            "System Administrators"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-audience-telecommunications-industry",
+        "ecosystem": "python",
+        "description": "上游分类器 Intended Audience :: Telecommunications Industry。",
+        "match": {
+          "classifiers": [
+            "Intended Audience :: Telecommunications Industry"
+          ]
+        },
+        "result": {
+          "audience": [
+            "Telecommunications Industry"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-apl",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: APL。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: APL"
+          ]
+        },
+        "result": {
+          "languages": [
+            "apl"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-ada",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Ada。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Ada"
+          ]
+        },
+        "result": {
+          "languages": [
+            "ada"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-assembly",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Assembly。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Assembly"
+          ]
+        },
+        "result": {
+          "languages": [
+            "assembly"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-awk",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Awk。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Awk"
+          ]
+        },
+        "result": {
+          "languages": [
+            "awk"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-basic",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Basic。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Basic"
+          ]
+        },
+        "result": {
+          "languages": [
+            "basic"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-c",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: C。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: C"
+          ]
+        },
+        "result": {
+          "languages": [
+            "c"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-csharp",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: C#。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: C#"
+          ]
+        },
+        "result": {
+          "languages": [
+            "csharp"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-cplusplus",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: C++。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: C++"
+          ]
+        },
+        "result": {
+          "languages": [
+            "c++"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-cold-fusion",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Cold Fusion。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Cold Fusion"
+          ]
+        },
+        "result": {
+          "languages": [
+            "coldfusion"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-cython",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Cython。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Cython"
+          ]
+        },
+        "result": {
+          "languages": [
+            "cython"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-d",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: D。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: D"
+          ]
+        },
+        "result": {
+          "languages": [
+            "d"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-dylan",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Dylan。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Dylan"
+          ]
+        },
+        "result": {
+          "languages": [
+            "dylan"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-eiffel",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Eiffel。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Eiffel"
+          ]
+        },
+        "result": {
+          "languages": [
+            "eiffel"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-emacs-lisp",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Emacs-Lisp。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Emacs-Lisp"
+          ]
+        },
+        "result": {
+          "languages": [
+            "emacs-lisp"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-erlang",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Erlang。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Erlang"
+          ]
+        },
+        "result": {
+          "languages": [
+            "erlang"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-euphoria",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Euphoria。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Euphoria"
+          ]
+        },
+        "result": {
+          "languages": [
+            "euphoria"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-fsharp",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: F#。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: F#"
+          ]
+        },
+        "result": {
+          "languages": [
+            "fsharp"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-forth",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Forth。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Forth"
+          ]
+        },
+        "result": {
+          "languages": [
+            "forth"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-fortran",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Fortran。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Fortran"
+          ]
+        },
+        "result": {
+          "languages": [
+            "fortran"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-go",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Go。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Go"
+          ]
+        },
+        "result": {
+          "languages": [
+            "go"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-haskell",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Haskell。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Haskell"
+          ]
+        },
+        "result": {
+          "languages": [
+            "haskell"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-hy",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Hy。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Hy"
+          ]
+        },
+        "result": {
+          "languages": [
+            "hy"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-java",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Java。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Java"
+          ]
+        },
+        "result": {
+          "languages": [
+            "java"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-javascript",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: JavaScript。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: JavaScript"
+          ]
+        },
+        "result": {
+          "languages": [
+            "javascript"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-jython",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Jython。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Jython"
+          ]
+        },
+        "result": {
+          "languages": [
+            "python"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-kotlin",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Kotlin。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Kotlin"
+          ]
+        },
+        "result": {
+          "languages": [
+            "kotlin"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-lua",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Lua。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Lua"
+          ]
+        },
+        "result": {
+          "languages": [
+            "lua"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-ocaml",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: OCaml。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: OCaml"
+          ]
+        },
+        "result": {
+          "languages": [
+            "ocaml"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-objective-c",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Objective C。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Objective C"
+          ]
+        },
+        "result": {
+          "languages": [
+            "objective-c"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-other",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Other。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Other"
+          ]
+        },
+        "result": {
+          "languages": [
+            "other"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-php",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: PHP。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: PHP"
+          ]
+        },
+        "result": {
+          "languages": [
+            "php"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-pl-sql",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: PL/SQL。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: PL/SQL"
+          ]
+        },
+        "result": {
+          "languages": [
+            "plsql"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-pascal",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Pascal。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Pascal"
+          ]
+        },
+        "result": {
+          "languages": [
+            "pascal"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-perl",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Perl。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Perl"
+          ]
+        },
+        "result": {
+          "languages": [
+            "perl"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-pike",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Pike。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Pike"
+          ]
+        },
+        "result": {
+          "languages": [
+            "pike"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-prolog",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Prolog。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Prolog"
+          ]
+        },
+        "result": {
+          "languages": [
+            "prolog"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-python",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Python。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Python"
+          ]
+        },
+        "result": {
+          "languages": [
+            "python"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-r",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: R。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: R"
+          ]
+        },
+        "result": {
+          "languages": [
+            "r"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-rebol",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: REBOL。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: REBOL"
+          ]
+        },
+        "result": {
+          "languages": [
+            "rebol"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-rexx",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Rexx。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Rexx"
+          ]
+        },
+        "result": {
+          "languages": [
+            "rexx"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-ruby",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Ruby。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Ruby"
+          ]
+        },
+        "result": {
+          "languages": [
+            "ruby"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-rust",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Rust。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Rust"
+          ]
+        },
+        "result": {
+          "languages": [
+            "rust"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-scheme",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Scheme。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Scheme"
+          ]
+        },
+        "result": {
+          "languages": [
+            "scheme"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-smalltalk",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Smalltalk。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Smalltalk"
+          ]
+        },
+        "result": {
+          "languages": [
+            "smalltalk"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-tcl",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Tcl。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Tcl"
+          ]
+        },
+        "result": {
+          "languages": [
+            "tcl"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-unix-shell",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Unix Shell。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Unix Shell"
+          ]
+        },
+        "result": {
+          "languages": [
+            "shell"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-yacc",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: YACC。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: YACC"
+          ]
+        },
+        "result": {
+          "languages": [
+            "yacc"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-zig",
+        "ecosystem": "python",
+        "description": "上游分类器 Programming Language :: Zig。",
+        "match": {
+          "classifiers": [
+            "Programming Language :: Zig"
+          ]
+        },
+        "result": {
+          "languages": [
+            "zig"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-language-unlisted",
+        "ecosystem": "python",
+        "description": "Programming Language 下的上游分类器在词表里没有对应的语言时，归为 other（清单之外的语言）。",
+        "match": {
+          "classifiers": [
+            "Programming Language"
+          ]
+        },
+        "result": {
+          "languages": [
+            "other"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-framework",
+        "ecosystem": "python",
+        "description": "关键词说明是某种框架。",
+        "match": {
+          "keywords": [
+            "web framework",
+            "application framework",
+            "test framework",
+            "testing framework",
+            "async framework",
+            "gui framework",
+            "game framework",
+            "plugin framework",
+            "simulation framework",
+            "deep learning framework",
+            "machine learning framework"
+          ]
+        },
+        "result": {
+          "role": [
+            "framework"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-plugin",
+        "ecosystem": "python",
+        "description": "关键词说明是浏览器或编辑器的扩展。",
+        "match": {
+          "keywords": [
+            "browser extension",
+            "vscode extension",
+            "vs code extension",
+            "ide extension",
+            "browser plugin",
+            "ide plugin",
+            "editor plugin"
+          ]
+        },
+        "result": {
+          "role": [
+            "plugin"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-dev-tool",
+        "ecosystem": "python",
+        "description": "关键词说明是开发或构建用的工具。",
+        "match": {
+          "keywords": [
+            "dev tool",
+            "developer tool",
+            "build tool"
+          ]
+        },
+        "result": {
+          "role": [
+            "tool"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-cli-tool",
+        "ecosystem": "python",
+        "description": "关键词说明是命令行工具。",
+        "match": {
+          "keywords": [
+            "cli tool",
+            "cli utility",
+            "command line tool",
+            "command line utility",
+            "commandline tool",
+            "commandline utility",
+            "terminal tool",
+            "terminal utility"
+          ]
+        },
+        "result": {
+          "role": [
+            "tool"
+          ],
+          "interface": [
+            "cli"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-cli-application",
+        "ecosystem": "python",
+        "description": "关键词说明是命令行的应用程序。",
+        "match": {
+          "keywords": [
+            "cli application",
+            "cli app",
+            "command line application",
+            "command line app"
+          ]
+        },
+        "result": {
+          "role": [
+            "application"
+          ],
+          "interface": [
+            "cli"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-command-line-interface",
+        "ecosystem": "python",
+        "description": "关键词说明包提供命令行界面。",
+        "match": {
+          "keywords": [
+            "command line interface",
+            "commandline interface"
+          ]
+        },
+        "result": {
+          "interface": [
+            "cli",
+            "library"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-gui-application",
+        "ecosystem": "python",
+        "description": "关键词说明是图形界面的应用程序。",
+        "match": {
+          "keywords": [
+            "gui application",
+            "gui app",
+            "desktop application",
+            "desktop app"
+          ]
+        },
+        "result": {
+          "role": [
+            "application"
+          ],
+          "interface": [
+            "gui"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-graphical-user-interface",
+        "ecosystem": "python",
+        "description": "关键词说明包提供图形用户界面。",
+        "match": {
+          "keywords": [
+            "graphical user interface"
+          ]
+        },
+        "result": {
+          "interface": [
+            "gui",
+            "library"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-standalone-application",
+        "ecosystem": "python",
+        "description": "关键词说明是独立运行的应用程序。",
+        "match": {
+          "keywords": [
+            "standalone application"
+          ]
+        },
+        "result": {
+          "role": [
+            "application"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-web-service",
+        "ecosystem": "python",
+        "description": "关键词说明包提供 Web 服务。",
+        "match": {
+          "keywords": [
+            "web service",
+            "web services",
+            "api server",
+            "http server"
+          ]
+        },
+        "result": {
+          "interface": [
+            "web-service"
+          ]
+        }
+      },
+      {
+        "id": "py-facet-keyword-daemon",
+        "ecosystem": "python",
+        "description": "关键词说明包是后台运行的服务。",
+        "match": {
+          "keywords": [
+            "system daemon",
+            "background daemon",
+            "background service",
+            "system service"
+          ]
+        },
+        "result": {
+          "interface": [
+            "daemon"
+          ]
+        }
+      }
+    ]
+  }
 }

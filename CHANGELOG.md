@@ -8,6 +8,17 @@
 
 无。
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- **package.json 的上游关键词和依赖** `upstream.keywords`、`upstream.requires`：可选，数组，由采集工具写入。`keywords` 的每一项是一个关键词，`requires` 只写运行时依赖的包名。两者与 `classifiers` 一起是自动分类的依据。旧标签的校验工具不认识这两个字段，用它检查含有它们的文件要加 `--lenient`。
+- **分类词表的维度推导规则** `taxonomy.json` 的 `facet_rules`：四个维度（`role`、`interface`、`audience`、`languages`）的推导规则和各生态的默认值，目前只有 Python 生态的规则。一级分类、二级主题、四个维度的取值和自动分类规则都没有变化，`taxonomy_version` 不变。旧标签的校验工具只读取它认识的键，用新的 `taxonomy.json` 照常工作。
+- **分类工具** `tools/classify`：按分类词表的规则重现 package.json 的一级分类和二级主题，推导四个维度。默认只显示结果，`--write` 写入；`category_source` 是 `manual` 的包，分类字段不动；四个维度只填空的，加 `--overwrite-facets` 才覆盖已有的值。`--ecosystem` 指定按哪个生态的规则分类。只依赖标准库。用法错误时加了 `--json` 也在标准输出输出一个对象（`tool_version`、`ok`、`error`，`kind` 是 `usage`），与校验工具相同；`--json` 的结构见 `docs/分类词表.md`。
+- **读取分类词表时的自检**：校验工具读取 `taxonomy.json` 时检查分类规则和维度规则的匹配条件只能写 `classifiers`、`keywords`、`requires` 三种信号（维度规则只写一种），每项写法是不为空的字符串；维度规则的取值必须在词表里。有问题时以退出码 2 结束并说明原因。`tools/gen-taxonomy` 生成前做同样的检查。
+- **校验工具核对自动分类的依据**：`category_source` 是 `auto` 的包，`upstream` 里没有 `keywords` 或 `requires` 时报告错误 `taxonomy/basis-missing`（缺哪个报哪个）。对已有的 `auto` 条目：没有这两项的会报这个错误，补上之后才能通过校验。`category_source` 是 `manual` 的条目不要求这两项。
+- **校验工具核对自动分类的结果**：`category_source` 是 `auto` 的包，一级分类或二级主题与按分类词表的规则重现的结果不一致时，报告错误 `taxonomy/auto-mismatch`。要采用与规则不同的结果，把 `category_source` 改成 `manual` 并在 `notes` 里写明原因。
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
@@ -43,7 +54,8 @@
 - **开源发布所需的文件**：贡献指南 `CONTRIBUTING.md`、行为准则 `CODE_OF_CONDUCT.md`、安全策略 `SECURITY.md`、代码所有者 `.github/CODEOWNERS`；两个脚本和测试文件带 SPDX 许可证头。
 - **持续集成** `.github/workflows/ci.yml`：在 Python 3.12 到 3.15 上运行测试、检查字段说明、校验示例包，并用第三方的 `jsonschema` 核对 Schema 校验的实现。
 
-[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.3.0
 [0.2.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.2.0
 [0.1.1]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.1
 [0.1.0]: https://github.com/OpenHarmonyPCDeveloper/ohos-ports-spec/releases/tag/v0.1.0

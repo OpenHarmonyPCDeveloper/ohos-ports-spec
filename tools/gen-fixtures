@@ -385,6 +385,17 @@ def valid_files(fix: Path, base: SimpleNamespace) -> None:
     package_languages["audience"] = ["Other Audience", "Telecommunications Industry"]
     wjson(valid / "package.languages.json", package_languages)
 
+    # 分类只由关键词和运行时依赖得出：没有命中分类器的规则，兜底规则因为有更具体的规则命中而不生效
+    package_auto = copy.deepcopy(package)
+    package_auto["category"] = "ai-ml"
+    package_auto["topics"] = ["deep-learning", "machine-learning"]
+    package_auto["languages"] = ["python"]
+    package_auto.pop("audience")  # 没有 Intended Audience 分类器，这个维度不填
+    package_auto["upstream"]["classifiers"] = []
+    package_auto["upstream"]["keywords"] = ["Machine-Learning", "neural networks"]
+    package_auto["upstream"]["requires"] = ["Torch"]
+    wjson(valid / "package.auto-keywords.json", package_auto)
+
 
 def invalid_cases(fix: Path, base: SimpleNamespace) -> None:
     """tools/fixtures/files/invalid/<用例>/：每个用例一个目录，里面是 input.json（被校验的文件）和 expect.json（期望的结果）。"""
@@ -687,6 +698,28 @@ def invalid_cases(fix: Path, base: SimpleNamespace) -> None:
         "package-taxonomy-version",
         mut(package, lambda d: d.update(taxonomy_version=99)),
         warnings=[("taxonomy/version", "/taxonomy_version")],
+    )
+    # category_source 是 auto 时，一级分类和二级主题必须与按规则重现的结果一致
+    case(
+        "package-auto-category-mismatch",
+        mut(package, lambda d: d.update(category="data-science", topics=["statistics"])),
+        errors=[("taxonomy/auto-mismatch", "/category"), ("taxonomy/auto-mismatch", "/topics")],
+    )
+    case(
+        "package-auto-topics-mismatch",
+        mut(package, lambda d: d.update(topics=[])),
+        errors=[("taxonomy/auto-mismatch", "/topics")],
+    )
+    # category_source 是 auto 时，upstream 里必须有 keywords 和 requires：重现分类的依据，缺哪个报哪个
+    case(
+        "package-auto-basis-missing",
+        mut(package, lambda d: d["upstream"].pop("keywords")),
+        errors=[("taxonomy/basis-missing", "/upstream/keywords")],
+    )
+    case(
+        "package-auto-basis-missing-requires",
+        mut(package, lambda d: d["upstream"].pop("requires")),
+        errors=[("taxonomy/basis-missing", "/upstream/requires")],
     )
     # ---- package.json 的 maintainers：每项是对象，account 必填，email 和 url 可选 ----
     case(
@@ -1086,6 +1119,8 @@ def repo_cases(fix: Path, base: SimpleNamespace) -> None:
                     "summary": "虚构的快速傅里叶变换库。",
                     "license": "BSD-3-Clause",
                     "classifiers": ["Topic :: Scientific/Engineering"],
+                    "keywords": [],
+                    "requires": [],
                     "harvested_at": "2026-12-20T08:00:00Z",
                 },
             },
@@ -1174,6 +1209,8 @@ def repo_cases(fix: Path, base: SimpleNamespace) -> None:
                     "summary": None,
                     "license": None,
                     "classifiers": [],
+                    "keywords": [],
+                    "requires": [],
                     "harvested_at": "2026-12-20T08:00:00Z",
                 },
             },

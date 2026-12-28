@@ -11,6 +11,7 @@ OHPCD 社区为鸿蒙 PC 建设各语言三方库的适配仓库，第一个是 
 
 - 规定六种元数据文件的格式（JSON Schema，draft 2020-12）、目录的组织方式，以及适配流程要遵守的规则；
 - 提供校验工具 `tools/validate`，检查一个适配仓库是否符合规范；
+- 提供分类工具 `tools/classify`，按分类词表重现 package.json 的分类并推导四个维度；
 - 只定义规范和格式，**不包含任何生态的具体构建方法**，也没有任务单（task）的格式；
 - 目前提供 Python 一个生态的扩展。生态用 `schema/ecosystems/<生态名>.schema.json` 登记，增加其他生态的方法见 [`schema/ecosystems/README.md`](schema/ecosystems/README.md)。
 
@@ -65,8 +66,9 @@ ohos-ports-spec/
 │   ├── gen-field-docs        从 Schema 和分类词表生成 docs/字段说明.md
 │   ├── gen-taxonomy          生成分类词表 taxonomy.json
 │   ├── gen-fixtures          生成校验工具的测试样例
+│   ├── classify              按分类词表重现 package.json 的分类，推导四个维度
 │   ├── fixtures/             校验工具的测试样例（由 gen-fixtures 生成）
-│   └── tests/                校验工具的测试
+│   └── tests/                工具的测试
 ├── templates/                三种文件的最小骨架
 └── examples/packages/        一个示例包的完整目录
 ```
@@ -78,7 +80,7 @@ ohos-ports-spec/
 | [字段说明](docs/字段说明.md) | 每个字段的类型、是否必填和含义，以及分类词表的取值。由 Schema 生成 |
 | [目录规范](docs/目录规范.md) | 适配仓库的目录布局、文件命名，以及校验工具对目录的检查 |
 | [流程规则](docs/流程规则.md) | 状态、版本号与重新发布、流水线环节、构建矩阵与适用条件 `when`、记录编号 |
-| [分类词表](docs/分类词表.md) | 分类词表的结构和自动分类规则 |
+| [分类词表](docs/分类词表.md) | 分类词表的结构、自动分类规则、四个维度的推导规则、重现分类的工具 |
 | [权限与安全](docs/权限与安全.md) | 令牌、外部贡献者的代码、制品的完整性 |
 | [怎样增加一个生态](schema/ecosystems/README.md) | 生态扩展格式的组织方式和步骤 |
 
@@ -116,7 +118,7 @@ python3 tools/validate builders/runtimes.json                # 运行时登记�
 
 1. **JSON 本身**：必须是严格 JSON（RFC 8259）、UTF-8 编码，没有重复的键、注释、尾逗号和 BOM。违反时报告错误 `json/syntax`、`json/encoding`、`json/duplicate-key`、`json/bom`。排版与约定不一致是警告：`format/layout`（不是两个空格缩进，或者把非 ASCII 字符写成了转义）、`format/eof-newline`（文件末尾不是恰好一个换行）、`format/line-ending`（换行符不是 LF）。
 2. **按 Schema 校验**：六种文件各自对照 `schema/` 下的 Schema，包括生态扩展部分，问题代码是 `schema/<关键字>`。没有通过 Schema 校验时不做交叉检查，并给出警告 `cross/skipped`。
-3. **交叉检查**：目录名与文件里的包名、版本是否一致，包目录下有没有 package.json，版本目录里 port.json 和 compat.json 是否只有一个，补丁文件是否存在、sha256 是否一致、编号是否连续，`when` 表达式是否合法、是否在构建矩阵上成立，分类和各维度的取值是否在分类词表里，构建记录快照记的词表版本是否与当前词表一致，脚本里有没有写死的本机路径，记录的 `record_id` 是否正确等。完整的清单见[目录规范](docs/目录规范.md)和[流程规则](docs/流程规则.md)末尾的表。
+3. **交叉检查**：目录名与文件里的包名、版本是否一致，包目录下有没有 package.json，版本目录里 port.json 和 compat.json 是否只有一个，补丁文件是否存在、sha256 是否一致、编号是否连续，`when` 表达式是否合法、是否在构建矩阵上成立，分类和各维度的取值是否在分类词表里，`category_source` 是 `auto` 的包是否具备重现分类的依据（`upstream` 里的 `keywords`、`requires`），一级分类和二级主题是否与按分类词表的规则重现的结果一致，构建记录快照记的词表版本是否与当前词表一致，脚本里有没有写死的本机路径，记录的 `record_id` 是否正确等。完整的清单见[目录规范](docs/目录规范.md)和[流程规则](docs/流程规则.md)末尾的表。
 4. **其他**：模板里没有替换的占位符（`template/placeholder`，错误）；路径不存在（`io/not-found`）或读取失败（`io/read`）；给出的目录里没有可校验的内容（`target/unknown`、`repo/no-packages`）。
 
 ### 选项
@@ -162,7 +164,21 @@ tools/fixtures/repo/matrix-note/repo/packages/m/moonkite-fib/1.2.0/port.json（p
 python3 -m unittest discover -s tools/tests
 ```
 
-测试覆盖 `when` 表达式的解析和版本比较、全部测试样例、示例包、模板替换后的校验、命令行行为、仓库里所有 JSON 文件的排版约定，以及字段说明、分类词表和测试样例是否与生成结果一致。样例的说明见 [`tools/fixtures/README.md`](tools/fixtures/README.md)。
+测试覆盖 `when` 表达式的解析和版本比较、全部测试样例、示例包、模板替换后的校验、命令行行为、仓库里所有 JSON 文件的排版约定，以及字段说明、分类词表和测试样例是否与生成结果一致；分类规则的匹配与合并、四个维度的推导和 `tools/classify` 的行为也在其中。样例的说明见 [`tools/fixtures/README.md`](tools/fixtures/README.md)。
+
+## 自动分类 tools/classify
+
+`tools/classify` 按分类词表的规则重现 package.json 的一级分类和二级主题，并推导四个维度（`role`、`interface`、`audience`、`languages`）。依据是 `upstream` 里的 `classifiers`、`keywords`、`requires`，由采集工具写入；有了这三项，任何人用同一个版本的词表都能得到相同的结果。只依赖标准库，离线运行。
+
+```sh
+python3 tools/classify --ecosystem python --repo .                 # 显示结果，不写入
+python3 tools/classify --ecosystem python --repo . --write         # 写入
+python3 tools/classify --ecosystem python --repo . --json          # 机器可读的结果
+```
+
+`--ecosystem` 指定按哪个生态的规则分类，package.json 本身没有生态字段。`--write` 写入重现的一级分类、二级主题、`category_source`（`auto`）和当前的 `taxonomy_version`；`category_source` 是 `manual` 的包，这几个字段不动。四个维度只填缺失或为空的，加 `--overwrite-facets` 才覆盖已有的值。退出码：`0` 成功；`1` 有文件处理不了，例如 `upstream` 里没有 `keywords` 或 `requires`；`2` 用法错误、规范文件自身有问题或工具自身出错。加了 `--json`，退出码是 `2` 时标准输出也是一个对象（`tool_version`、`ok`、`error`），与校验工具相同。
+
+校验工具对 `category_source` 是 `auto` 的包做同样的核对：`upstream` 里没有 `keywords` 或 `requires` 时报告错误 `taxonomy/basis-missing`，分类与重现的结果不一致时报告错误 `taxonomy/auto-mismatch`。规则、`--json` 的结构、各选项的细节和 Python 生态里 `keywords`、`requires` 的写法见[分类词表](docs/分类词表.md#重现分类)。
 
 ## 生成的文件
 

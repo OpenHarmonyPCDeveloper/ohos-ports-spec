@@ -39,6 +39,7 @@ python3 tools/validate examples/packages/m/moonkite-fib \
 
 - 字段的含义只写在 Schema 的 `description` 里，字段说明文档由工具生成。改了 `schema/` 下的任何文件或 `taxonomy.json`，运行 `python3 tools/gen-field-docs --output docs/字段说明.md` 重新生成，不要手工修改 `docs/字段说明.md`。
 - `taxonomy.json` 由 `tools/gen-taxonomy` 生成，不要手工修改。改分类词表是改这个工具里的数据，然后运行 `python3 tools/gen-taxonomy` 重新生成，步骤和注意事项见[分类词表](docs/分类词表.md#修改词表)。
+- package.json 的分类和四个维度由 `tools/classify` 按分类词表填写：采集工具写入 `upstream`（含 `keywords`、`requires`）之后运行它；改了分类规则或维度的推导规则之后，示例包和测试样例里 `category_source` 是 `auto` 的条目要跟着重新分类。用法和写入的规则见[分类词表](docs/分类词表.md#重现分类)。要采用与规则不同的分类，把 `category_source` 改成 `manual` 并在 `notes` 里写明原因，不要在 `auto` 的条目里手工改分类。
 - 兼容性：“大版本”指仓库标签的主版本号，v0.x 阶段同样遵守这套规则。同一个大版本内只增加字段，不删除、不改名。删除或改名一个字段时，相关文件的 `schema_version` 加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。`--lenient` 让旧标签的校验工具忽略它不认识的新增字段；字段改名或删除使 `schema_version` 加 1 之后，要用新标签的校验工具检查按新写法写的文件。改动分类词表的取值或规则、且会让已有包的分类结果发生变化时，`taxonomy_version` 加 1。详见 [README](README.md#版本)。
 - 版本号：兼容的新增让次版本号加 1，不兼容的改动让主版本号加 1，修正问题让修订号加 1。每个版本的改动记在 [CHANGELOG.md](CHANGELOG.md)。
 - 目录规范和流程规则是所有生态共用的。新增或命名共用的概念（状态名、目录、文件种类、通用字段、`when` 变量）时，名称要对每个生态都成立；某个生态特有的写法只放在 `schema/ecosystems/` 下，增加生态的方法见 [`schema/ecosystems/README.md`](schema/ecosystems/README.md)。
