@@ -6,13 +6,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- **校验工具拒绝带本地后缀的版本目录名**：版本目录名含有生态定义的本地后缀起始字符时（Python 是 `+`，即 PEP 440 的本地版本段，写在 `schema/ecosystems/python.schema.json` 的 `x-local-version-separator`），报告错误 `version/local-suffix`，说明里指出目录名，并引用《目录规范》“版本目录”一节的规定（目录名里是上游版本号，不带本地后缀）。此前这样的目录名能通过校验；现在要去掉本地后缀才能通过。用 `--repo ROOT` 校验整个仓库、把版本目录或包目录作为路径参数时都检查；只校验单个文件时不检查目录名，与 `version/mismatch` 相同。生态 Schema 里没有写 `x-local-version-separator` 的生态不做这项检查。
+
 ### Changed
 
 - **校验工具和分类工具按生态取分类器的层级分隔符、按生态比较版本号**：两个工具的共用代码里不再写死某一种生态的写法，改为从生态 Schema 顶层的扩展关键字读取：`x-classifier-separator`（上游分类器的层级分隔符，分类词表里按分类器匹配的规则用它做前缀匹配，每条规则用自己的 `ecosystem` 所对应的生态的分隔符）和 `x-version-order`（版本号每段后缀的比较次序，`when` 表达式里的版本号按文件所属生态的次序比较）。Python 生态的定义写在 `schema/ecosystems/python.schema.json` 里，与此前工具里写死的相同，Python 生态的分类结果和 `when` 表达式的求值结果都没有变化。生态没有登记、或者生态的 Schema 里没有写这两个关键字时，分类器只按整条相等匹配，版本号每一段先比数字部分、再按后缀的文字和数字比较。关键字的写法有问题时，两个工具以退出码 2 结束并说明原因（校验工具在开始校验之前读取所有已登记生态的定义，分类工具在处理文件之前读取 `--ecosystem` 所指定的生态的定义）。写法和增加生态的步骤见 `schema/ecosystems/README.md`。
 
 ### Fixed
 
-- **校验工具拒绝带本地后缀的版本目录名**：版本目录名含有生态定义的本地后缀起始字符时（Python 是 `+`，即 PEP 440 的本地版本段，写在 `schema/ecosystems/python.schema.json` 的 `x-local-version-separator`），报告错误 `version/local-suffix`，说明里指出目录名，并引用《目录规范》“版本目录”一节的规定（目录名里是上游版本号，不带本地后缀）。此前这样的目录名能通过校验；现在要去掉本地后缀才能通过。用 `--repo ROOT` 校验整个仓库、把版本目录或包目录作为路径参数时都检查；只校验单个文件时不检查目录名，与 `version/mismatch` 相同。生态 Schema 里没有写 `x-local-version-separator` 的生态不做这项检查。
 - **分类器匹配和版本号比较的说明是生态中立的写法**：`docs/分类词表.md` 信号表里 `classifiers` 这一行不再写层级分隔符 ` :: `，`docs/流程规则.md` 里版本号比较的说明不再写后缀的次序 `dev`、`a`、`b`、`rc`、`post`，两者改为指向生态 Schema 顶层的扩展关键字（`x-classifier-separator`、`x-version-order`）。Python 的写法在 `docs/分类词表.md`、`docs/流程规则.md` 里标明 Python 的段落和 `schema/ecosystems/python.schema.json` 里。
 - **`upstream.classifiers` 的说明是生态中立的写法**：Schema 里这个字段的说明、`docs/字段说明.md` 里对应的表格行和 `docs/分类词表.md` 信号表里 `classifiers` 这一行不再有只适用于 Python 的写法；PyPI 的写法在 `docs/分类词表.md` 的“Python 生态的写法”一节。字段的格式和校验工具的行为都没有变化。
 - **共用的 Schema 说明和文档是生态中立的写法**：各生态共用的 Schema 文件里字段的说明（`name`、`version`、`requires_runtime`、`platform_tag`、`source.artifacts[].filename`、`artifact`、`audit`、`metadata_snapshot`、`identity.ecosystem`、运行时的 `name` 和 `abi_tag` 等），`docs/分类词表.md`、`docs/目录规范.md`、`docs/流程规则.md`、`docs/权限与安全.md`，以及 `taxonomy.json` 里适用人群维度的说明，不再有只适用于 Python 的写法；`name` 和 `version` 的说明只写所有生态共用的规则。Python 的细节移到了各文档里标明 Python 的段落和 `schema/ecosystems/python.schema.json`。字段的格式和校验工具的行为都没有变化。
