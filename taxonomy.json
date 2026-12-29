@@ -670,7 +670,7 @@
     },
     "audience": {
       "name_zh": "适用人群",
-      "description": "适用人群的取值，所有生态共用；与 PyPI 的 Intended Audience 分类器对应，不含 Religion。",
+      "description": "适用人群的取值，所有生态共用。",
       "values": [
         {
           "id": "Customer Service",
