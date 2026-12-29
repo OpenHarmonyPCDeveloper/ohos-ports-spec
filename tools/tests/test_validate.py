@@ -2230,8 +2230,9 @@ def descriptions_outside(node, skipped):
 
 
 def taxonomy_descriptions(doc):
-    """(JSON pointer, 文本) 的序列：taxonomy.json 里各生态共用的说明，即各分类、各二级主题和各维度的 description。
-    规则（rules[] 和 facet_rules.rules[]）都标明了生态，各维度的取值（facets.<维度>.values[]）里有实现语言的名字，都不在其中。"""
+    """(JSON pointer, 文本) 的序列：taxonomy.json 里各生态共用的说明，即各分类、各二级主题、各维度和维度推导规则（facet_rules）的 description。
+    规则（rules[] 和 facet_rules.rules[]）都标明了生态，各维度的取值（facets.<维度>.values[]）里有实现语言的名字，各生态的维度默认值
+    （facet_rules.defaults）按生态分键、没有 description，都不在其中。"""
     for index, category in enumerate(doc["categories"]):
         base = "/categories/%d" % index
         yield base + "/description", category["description"]
@@ -2240,24 +2241,26 @@ def taxonomy_descriptions(doc):
                 yield "%s/topics/%d/description" % (base, n), topic["description"]
     for name, facet in doc["facets"].items():
         yield "/facets/%s/description" % _escape_pointer(name), facet["description"]
+    yield "/facet_rules/description", doc["facet_rules"]["description"]
 
 
 class TestSharedSchemaDescriptions(unittest.TestCase):
     """各生态共用的说明里，description 不出现只属于某一个生态的写法；这些写法只放在 schema/ecosystems/ 下或标明生态的规则里。
     检查 schema/ 下除 ecosystems/ 以外的 *.schema.json（登记生态的 if/then 条目不检查，见 ecosystem_entries）和 taxonomy.json 里
-    各分类、各二级主题和各维度的说明（见 taxonomy_descriptions）。英文词不区分大小写，按整词匹配；wheel 平台标签按形状匹配。"""
+    各分类、各二级主题、各维度和维度推导规则的说明（见 taxonomy_descriptions）。英文词不区分大小写，只按 ASCII 字母比较，按整词匹配；
+    wheel 平台标签按形状匹配，区分大小写。"""
 
     TERMS = (
-        ("Python", re.compile(r"(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])", re.IGNORECASE)),
-        ("PyPI", re.compile(r"(?<![A-Za-z0-9_])PyPI(?![A-Za-z0-9_])", re.IGNORECASE)),
-        ("PEP <数字>", re.compile(r"(?<![A-Za-z0-9_])PEP\s+\d+", re.IGNORECASE)),
-        ("trove", re.compile(r"(?<![A-Za-z0-9_])trove(?![A-Za-z0-9_])", re.IGNORECASE)),
-        ("wheel", re.compile(r"(?<![A-Za-z0-9_])wheel(?![A-Za-z0-9_])", re.IGNORECASE)),
-        ("abi3", re.compile(r"(?<![A-Za-z0-9_])abi3(?![A-Za-z0-9_])", re.IGNORECASE)),
-        ("cp<三位数字>", re.compile(r"(?<![A-Za-z0-9_])cp\d{3}(?![A-Za-z0-9_])", re.IGNORECASE)),
-        (".whl", re.compile(r"\.whl", re.IGNORECASE)),
+        ("Python", re.compile(r"(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        ("PyPI", re.compile(r"(?<![A-Za-z0-9_])PyPI(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        ("PEP <数字>", re.compile(r"(?<![A-Za-z0-9_])PEP\s+\d+", re.IGNORECASE | re.ASCII)),
+        ("trove", re.compile(r"(?<![A-Za-z0-9_])trove(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        ("wheel", re.compile(r"(?<![A-Za-z0-9_])wheel(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        ("abi3", re.compile(r"(?<![A-Za-z0-9_])abi3(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        ("cp<三位数字>", re.compile(r"(?<![A-Za-z0-9_])cp\d{3}(?![A-Za-z0-9_])", re.IGNORECASE | re.ASCII)),
+        (".whl", re.compile(r"\.whl", re.IGNORECASE | re.ASCII)),
         (" :: ", re.compile(r" :: ")),
-        ("wheel 平台标签（例如 linux_aarch64）", re.compile(r"(?<![A-Za-z0-9_])(?:linux|ohos|manylinux)_[a-z0-9_]+")),
+        ("wheel 平台标签（例如 linux_aarch64）", re.compile(r"(?<![A-Za-z0-9_])(?:(?:many|musl)?linux\d*|ohos)_[a-z0-9_]+")),
     )
 
     def term_hits(self, name, located):
@@ -2313,7 +2316,10 @@ class TestSharedSchemaDescriptions(unittest.TestCase):
             "文件名以 .WHL 结尾": True,
             "例如 linux_aarch64": True,
             "例如 manylinux_2_28_aarch64": True,
+            "manylinux2014_aarch64": True,
+            "musllinux_1_1_x86_64": True,
             "平台标识是 ohos_aarch64": True,
+            "ſPython 是生态名": True,
             "pythonic": False,
             "python3": False,
             "wheels": False,
@@ -2323,6 +2329,8 @@ class TestSharedSchemaDescriptions(unittest.TestCase):
             "在 linux 上": False,
             "aarch64": False,
             "foolinux_aarch64": False,
+            "foomanylinux2014_aarch64": False,
+            "aarch64-unknown-linux-ohos": False,
             "sdist 是源码包": False,
         }
         for text, expected in cases.items():
