@@ -1062,21 +1062,24 @@ SUPPORTED_KEYWORDS = frozenset(
 class EcosystemKeywords:
     """各生态 Schema 顶层以 x- 开头的扩展关键字（写法见 schema/ecosystems/README.md），工具按生态从这里取：
 
-    x-classifier-separator  上游分类器的层级分隔符，不为空的字符串
-    x-version-order         版本号每段后缀的比较次序，{"pre": [[…], …], "post": [[…], …]}，两个键都可以省略
+    x-classifier-separator      上游分类器的层级分隔符，不为空的字符串
+    x-version-order             版本号每段后缀的比较次序，{"pre": [[…], …], "post": [[…], …]}，两个键都可以省略
+    x-local-version-separator   本地版本段（本地后缀）的起始字符，一个字符
 
     按需读取 schema/ecosystems/<生态名>.schema.json。生态没有登记时不读文件。没有登记、或者登记了但没有写某个关键字时，
-    那个关键字按没有定义处理：分隔符是空字符串（分类器只按整条相等匹配），次序是没有任何组的 VersionOrder。
+    那个关键字按没有定义处理：分隔符是空字符串（分类器只按整条相等匹配），次序是没有任何组的 VersionOrder，
+    本地后缀的起始字符是空字符串（这个生态的版本目录名不做本地后缀的检查）。
     关键字的写法有问题时抛 SpecError。"""
 
     SEPARATOR = "x-classifier-separator"
     ORDER = "x-version-order"
+    LOCAL = "x-local-version-separator"
 
     def __init__(self, schema_dir: Path = SCHEMA_DIR):
         self.schema_dir = Path(schema_dir)
         self._registry = SchemaRegistry(self.schema_dir)
         self._registered: Optional[Set[str]] = None
-        self._definitions: Dict[str, Tuple[str, VersionOrder]] = {}
+        self._definitions: Dict[str, Tuple[str, VersionOrder, str]] = {}
 
     def registered(self) -> Set[str]:
         """已登记的生态名：schema/ecosystems/ 下 <生态名>.schema.json 的文件名。"""
@@ -1091,10 +1094,10 @@ class EcosystemKeywords:
             self._registered = names
         return self._registered
 
-    def definitions(self, ecosystem: Optional[str]) -> Tuple[str, VersionOrder]:
-        """一个生态的 (分类器的层级分隔符, 版本号每段后缀的比较次序)。"""
+    def definitions(self, ecosystem: Optional[str]) -> Tuple[str, VersionOrder, str]:
+        """一个生态的 (分类器的层级分隔符, 版本号每段后缀的比较次序, 本地后缀的起始字符)。"""
         if ecosystem not in self.registered():
-            return "", VersionOrder()
+            return "", VersionOrder(), ""
         if ecosystem not in self._definitions:
             path = self.schema_dir / ECOSYSTEMS_DIRNAME / ("%s%s" % (ecosystem, ECOSYSTEM_SUFFIX))
             self._definitions[ecosystem] = self._parse(self._registry.document(path), path)
@@ -1111,8 +1114,11 @@ class EcosystemKeywords:
     def version_order(self, ecosystem: Optional[str]) -> VersionOrder:
         return self.definitions(ecosystem)[1]
 
-    def _parse(self, doc: Any, path: Path) -> Tuple[str, VersionOrder]:
-        """检查一个生态 Schema 顶层的扩展关键字的写法，返回 (分隔符, 次序)；有问题时抛 SpecError。"""
+    def local_version_separator(self, ecosystem: Optional[str]) -> str:
+        return self.definitions(ecosystem)[2]
+
+    def _parse(self, doc: Any, path: Path) -> Tuple[str, VersionOrder, str]:
+        """检查一个生态 Schema 顶层的扩展关键字的写法，返回 (分隔符, 次序, 本地后缀的起始字符)；有问题时抛 SpecError。"""
         try:
             name = path.relative_to(self.schema_dir.parent).as_posix()
         except ValueError:
@@ -1151,7 +1157,14 @@ class EcosystemKeywords:
                             % (name, self.ORDER, key, _show(entry))
                         )
                     groups.append(entry)
-        return separator, VersionOrder(pre, post)
+        local = doc.get(self.LOCAL)
+        if local is None:
+            local = ""
+        elif not isinstance(local, str) or len(local) != 1:
+            raise SpecError(
+                "生态 Schema %s 的 %s 应是一个字符，实际是 %s" % (name, self.LOCAL, _show(local))
+            )
+        return separator, VersionOrder(pre, post), local
 
 
 # --------------------------------------------------------------------------
@@ -1539,17 +1552,18 @@ def _check_placeholders(doc: Dict[str, Any]) -> List[Issue]:
     return issues
 
 
-def _check_identity(doc: Dict[str, Any], where: Where) -> List[Issue]:
+def _check_identity(doc: Dict[str, Any], where: Where, ctx: Context) -> List[Issue]:
     issues: List[Issue] = []
     name = doc.get("name")
     version = doc.get("version")
+    ecosystem = _as_dict(doc.get("ecosystem")).get("name")
     if where.package is not None and name != where.package:
         issues.append(
             error("name/mismatch", "文件里的包名是 %s，目录名是 %s" % (_show(name), _show(where.package)), "/name")
         )
     if where.version_dir is not None and isinstance(version, str):
         # Python 的版本号可以带纪元（1!3.0.1），目录名里把 ! 换成 _；其他生态原样比较。
-        if _as_dict(doc.get("ecosystem")).get("name") == "python":
+        if ecosystem == "python":
             expected = version.replace("!", "_")
         else:
             expected = version
@@ -1562,7 +1576,19 @@ def _check_identity(doc: Dict[str, Any], where: Where) -> List[Issue]:
                     "/version",
                 )
             )
-    if _as_dict(doc.get("ecosystem")).get("name") == "python":
+    if where.version_dir is not None:
+        # 版本目录名里是上游版本号，不带本地后缀（docs/目录规范.md 的“版本目录”）；本地后缀从哪个字符开始由生态定义
+        local = ctx.ecosystem_keywords.local_version_separator(ecosystem)
+        if local and local in where.version_dir:
+            issues.append(
+                error(
+                    "version/local-suffix",
+                    "版本目录名 %s 带有本地后缀（从 %s 开始的部分）。《目录规范》的“版本目录”一节规定，目录名里是上游版本号，"
+                    "不带本地后缀；去掉本地后缀" % (_show(where.version_dir), _show(local)),
+                    "/version",
+                )
+            )
+    if ecosystem == "python":
         if isinstance(name, str) and not PEP503_NAME_RE.match(name):
             issues.append(
                 error(
@@ -1887,13 +1913,13 @@ def check_package(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue
     issues.extend(_check_auto_basis(doc, ctx))
     issues.extend(_check_auto_classification(doc, ctx, not category_issues))
     if where.package is not None and doc.get("name") != where.package:
-        issues.extend(_check_identity(doc, where))
+        issues.extend(_check_identity(doc, where, ctx))
     return issues
 
 
 def check_port(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
-    issues.extend(_check_identity(doc, where))
+    issues.extend(_check_identity(doc, where, ctx))
     ecosystem = _as_dict(doc.get("ecosystem")).get("name")
     matrix_issues, matrix = _matrix_issues(doc, ecosystem, ctx)
     issues.extend(matrix_issues)
@@ -1943,7 +1969,7 @@ def check_port(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
 
 def check_compat(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
-    issues.extend(_check_identity(doc, where))
+    issues.extend(_check_identity(doc, where, ctx))
     eco = _as_dict(doc.get("ecosystem"))
     ecosystem = eco.get("name")
     matrix_issues, matrix = _matrix_issues(doc, ecosystem, ctx)

@@ -1172,6 +1172,7 @@ class TestEcosystemKeywords(unittest.TestCase):
         keywords = V.EcosystemKeywords()
         self.assertEqual(keywords.registered(), {"python"})
         self.assertEqual(keywords.classifier_separator("python"), " :: ")
+        self.assertEqual(keywords.local_version_separator("python"), "+")
         order = keywords.version_order("python")
         ordered = ["1.0.dev1", "1.0a1", "1.0b1", "1.0rc1", "1.0", "1.0.post1"]
         for a, b in zip(ordered, ordered[1:]):
@@ -1263,7 +1264,7 @@ class TestEcosystemKeywords(unittest.TestCase):
         self.assertEqual(codes(V.Context(spec_root=self.root)), [])  # 换了次序：rc1 在正式版之后，条件成立
 
     def test_undefined_keywords_fall_back(self):
-        # 登记了但没有写扩展关键字（demo），以及没有登记的生态（rust、None）：分隔符和次序都没有定义
+        # 登记了但没有写扩展关键字（demo），以及没有登记的生态（rust、None）：分隔符、次序、本地后缀的起始字符都没有定义
         self.write_ecosystem("demo", {})
         keywords = V.EcosystemKeywords(self.root / "schema")
         taxonomy = self.taxonomy(keywords, [("demo", "Lib/Net")])
@@ -1271,6 +1272,7 @@ class TestEcosystemKeywords(unittest.TestCase):
             with self.subTest(ecosystem=ecosystem):
                 separator, order = keywords.classifier_separator(ecosystem), keywords.version_order(ecosystem)
                 self.assertEqual((separator, order.pre, order.post, order.release_rank), ("", [], [], 0))
+                self.assertEqual(keywords.local_version_separator(ecosystem), "")  # 没有本地后缀，版本目录名不做这项检查
                 # 分类器只按整条相等匹配
                 self.assertTrue(V._classifier_matches("Lib/Net", "Lib/Net", separator))
                 self.assertFalse(V._classifier_matches("Lib/Net/HTTP", "Lib/Net", separator))
@@ -1300,28 +1302,31 @@ class TestEcosystemKeywords(unittest.TestCase):
 
     def test_broken_keywords_are_spec_errors(self):
         cases = {
-            "分隔符不是字符串": {"x-classifier-separator": [" :: "]},
-            "分隔符是空字符串": {"x-classifier-separator": ""},
-            "次序不是对象": {"x-version-order": [["dev"]]},
-            "次序里有别的键": {"x-version-order": {"pre": [["dev"]], "rc": [["rc"]]}},
-            "pre 不是数组的数组": {"x-version-order": {"pre": ["dev"]}},
-            "组里有不是字符串的项": {"x-version-order": {"pre": [["dev", 1]]}},
-            "组是空的": {"x-version-order": {"pre": [[]]}},
-            "写法里有不是字母的字符": {"x-version-order": {"post": [["post-1"]]}},
+            "分隔符不是字符串": ({"x-classifier-separator": [" :: "]}, "x-classifier-separator"),
+            "分隔符是空字符串": ({"x-classifier-separator": ""}, "x-classifier-separator"),
+            "次序不是对象": ({"x-version-order": [["dev"]]}, "x-version-order"),
+            "次序里有别的键": ({"x-version-order": {"pre": [["dev"]], "rc": [["rc"]]}}, "x-version-order"),
+            "pre 不是数组的数组": ({"x-version-order": {"pre": ["dev"]}}, "x-version-order"),
+            "组里有不是字符串的项": ({"x-version-order": {"pre": [["dev", 1]]}}, "x-version-order"),
+            "组是空的": ({"x-version-order": {"pre": [[]]}}, "x-version-order"),
+            "写法里有不是字母的字符": ({"x-version-order": {"post": [["post-1"]]}}, "x-version-order"),
+            "本地后缀的起始字符不是字符串": ({"x-local-version-separator": ["+"]}, "x-local-version-separator"),
+            "本地后缀的起始字符不止一个字符": ({"x-local-version-separator": "+-"}, "x-local-version-separator"),
         }
-        for label, keywords in cases.items():
+        for label, (keywords, bad) in cases.items():
             with self.subTest(case=label):
                 self.write_ecosystem("demo", keywords)
                 with self.assertRaises(V.SpecError) as caught:
                     V.EcosystemKeywords(self.root / "schema").definitions("demo")
                 message = str(caught.exception)
                 self.assertIn("schema/ecosystems/demo.schema.json", message)
-                self.assertIn("x-classifier-separator" if "x-classifier-separator" in keywords else "x-version-order", message)
+                self.assertIn(bad, message)
                 # 校验工具在开始校验之前读取所有已登记生态的定义：demo 的关键字写错，整个工具都无法继续
                 with self.assertRaises(V.SpecError):
                     V.Context(spec_root=self.root)
-        self.write_ecosystem("demo", {"x-classifier-separator": " :: ", "x-version-order": {"pre": [["dev"]]}})
-        self.assertEqual(V.EcosystemKeywords(self.root / "schema").version_order("demo").pre, [("dev",)])
+        self.write_ecosystem("demo", {"x-classifier-separator": " :: ", "x-version-order": {"pre": [["dev"]]}, "x-local-version-separator": "-"})
+        definitions = V.EcosystemKeywords(self.root / "schema").definitions("demo")
+        self.assertEqual((definitions[0], definitions[1].pre, definitions[2]), (" :: ", [("dev",)], "-"))
         V.Context(spec_root=self.root)  # 写对了就能继续
 
     def test_tools_exit_with_2_when_a_keyword_is_broken(self):
@@ -1360,6 +1365,77 @@ class TestEcosystemKeywords(unittest.TestCase):
         broken.write_text("{", encoding="utf-8")
         proc = subprocess.run([sys.executable, str(tools / "classify"), "--taxonomy", str(broken), "--ecosystem", "python", str(EXAMPLE / "package.json")], capture_output=True, text=True, env=env)
         self.assertEqual((proc.returncode, "分类词表有问题" in proc.stderr), (2, True), proc.stdout + proc.stderr)
+
+
+class TestLocalVersionSuffix(unittest.TestCase):
+    """版本目录名里是上游版本号，不带本地后缀（docs/目录规范.md 的“版本目录”）：目录名含有生态定义的本地后缀起始字符
+    （生态 Schema 的 x-local-version-separator，Python 是 +）时报告 version/local-suffix。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.repo = self.root / "repo"
+        shutil.copytree(FIXTURES / "repo" / "ok" / "repo", self.repo)
+        self.package = self.repo / "packages" / "m" / "moonkite-fib"
+
+    def set_version(self, directory, filename, version):
+        path = self.package / directory / filename
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["version"] = version
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def codes(result):
+        return sorted({i["code"] for i in all_errors(result)})
+
+    def test_directory_name_with_local_suffix_is_rejected_in_every_directory_mode(self):
+        (self.package / "1.2.0").rename(self.package / "1.2.0+ohos1")
+        self.set_version("1.2.0+ohos1", "port.json", "1.2.0+ohos1")  # 文件里的版本与目录名一致：只有目录名本身有问题
+        for args in (["--repo", self.repo], [self.package], [self.package / "1.2.0+ohos1"]):
+            with self.subTest(args=args):
+                code, result = run(args)
+                self.assertEqual((code, self.codes(result)), (1, ["version/local-suffix"]), json.dumps(result, ensure_ascii=False, indent=1))
+                found = [(f["path"], i["path"], i["message"]) for f in result["files"] for i in f["issues"] if i["code"] == "version/local-suffix"]
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0][0].replace(os.sep, "/").endswith("packages/m/moonkite-fib/1.2.0+ohos1/port.json"), found[0][0])
+                self.assertEqual(found[0][1], "/version")
+                # 说明里指明目录名和违反的规定
+                for text in ("1.2.0+ohos1", "+", "本地后缀", "《目录规范》", "上游版本号"):
+                    self.assertIn(text, found[0][2])
+        self.assertTrue((self.package / "1.1.0" / "compat.json").is_file())  # 其余的版本目录照常校验
+        # 只校验单个文件时不检查目录名，与 version/mismatch 相同
+        code, result = run([self.package / "1.2.0+ohos1" / "port.json"])
+        self.assertEqual((code, self.codes(result)), (0, []), json.dumps(result, ensure_ascii=False, indent=1))
+
+    def test_file_version_and_directory_name(self):
+        # 目录名带本地后缀、文件里的版本不带：两条都报
+        (self.package / "1.2.0").rename(self.package / "1.2.0+ohos1")
+        code, result = run([self.package / "1.2.0+ohos1"])
+        self.assertEqual(self.codes(result), ["version/local-suffix", "version/mismatch"])
+        # 只针对版本目录名：文件里的 version 带本地后缀而目录名不带时，只有 version/mismatch
+        self.set_version("1.1.0", "compat.json", "1.1.0+ohos1")
+        code, result = run([self.package / "1.1.0"])
+        self.assertEqual([i["code"] for i in issues_by_file(result, "1.1.0/compat.json")], ["version/mismatch"])
+
+    def test_ecosystem_without_the_keyword_is_not_checked(self):
+        # 生态 Schema 里没有写 x-local-version-separator 时没有本地后缀，不检查
+        schema = self.root / "spec" / "schema"
+        shutil.copytree(SCHEMA_DIR, schema)
+        path = schema / "ecosystems" / "python.schema.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        del doc["x-local-version-separator"]
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        shutil.copy2(ROOT / "taxonomy.json", self.root / "spec" / "taxonomy.json")
+        port = {"name": "moonkite-fib", "version": "1.2.0+ohos1", "ecosystem": {"name": "python"}}
+        where = V.Where(package="moonkite-fib", version_dir="1.2.0+ohos1")
+        without = V.Context(spec_root=self.root / "spec")
+        self.assertEqual(without.ecosystem_keywords.local_version_separator("python"), "")
+        self.assertEqual([i.code for i in V._check_identity(port, where, without)], [])
+        self.assertEqual([i.code for i in V._check_identity(port, where, V.Context())], ["version/local-suffix"])
+        self.assertEqual([i.code for i in V._check_identity(dict(port, ecosystem={"name": "demo"}), where, V.Context())], [])  # 没有登记的生态
+        # 不带本地后缀的目录名不受影响：纪元的写法照旧只是 version/mismatch 的问题
+        self.assertEqual([i.code for i in V._check_identity(dict(port, version="1!2.0.0"), V.Where(version_dir="1_2.0.0"), V.Context())], [])
 
 
 class TestExampleAndTemplates(unittest.TestCase):
