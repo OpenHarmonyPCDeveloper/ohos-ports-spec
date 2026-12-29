@@ -2229,25 +2229,48 @@ def descriptions_outside(node, skipped):
     yield from walk(node, "", False)
 
 
+def taxonomy_descriptions(doc):
+    """(JSON pointer, 文本) 的序列：taxonomy.json 里各生态共用的说明，即各分类、各二级主题和各维度的 description。
+    规则（rules[] 和 facet_rules.rules[]）都标明了生态，各维度的取值（facets.<维度>.values[]）里有实现语言的名字，都不在其中。"""
+    for index, category in enumerate(doc["categories"]):
+        base = "/categories/%d" % index
+        yield base + "/description", category["description"]
+        for n, topic in enumerate(category["topics"]):
+            if isinstance(topic.get("description"), str):
+                yield "%s/topics/%d/description" % (base, n), topic["description"]
+    for name, facet in doc["facets"].items():
+        yield "/facets/%s/description" % _escape_pointer(name), facet["description"]
+
+
 class TestSharedSchemaDescriptions(unittest.TestCase):
-    """各生态共用的 Schema 文件里，description 不出现只属于某一个生态的写法；这些写法只放在 schema/ecosystems/ 下。
-    登记生态的 if/then 条目（见 ecosystem_entries）不检查。"""
+    """各生态共用的说明里，description 不出现只属于某一个生态的写法；这些写法只放在 schema/ecosystems/ 下或标明生态的规则里。
+    检查 schema/ 下除 ecosystems/ 以外的 *.schema.json（登记生态的 if/then 条目不检查，见 ecosystem_entries）和 taxonomy.json 里
+    各分类、各二级主题和各维度的说明（见 taxonomy_descriptions）。英文词不区分大小写，按整词匹配；wheel 平台标签按形状匹配。"""
 
     TERMS = (
-        ("Python", re.compile(r"(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])")),
-        ("python", re.compile(r"(?<![A-Za-z0-9_])python(?![A-Za-z0-9_])")),
-        ("PyPI", re.compile(r"(?<![A-Za-z0-9_])PyPI(?![A-Za-z0-9_])")),
-        ("pypi", re.compile(r"(?<![A-Za-z0-9_])pypi(?![A-Za-z0-9_])")),
-        ("PEP <数字>", re.compile(r"(?<![A-Za-z0-9_])PEP\s+\d+")),
-        ("trove", re.compile(r"(?<![A-Za-z0-9_])trove(?![A-Za-z0-9_])")),
-        ("wheel", re.compile(r"(?<![A-Za-z0-9_])wheel(?![A-Za-z0-9_])")),
-        ("abi3", re.compile(r"(?<![A-Za-z0-9_])abi3(?![A-Za-z0-9_])")),
-        ("cp<三位数字>", re.compile(r"(?<![A-Za-z0-9_])cp\d{3}(?![A-Za-z0-9_])")),
-        (".whl", re.compile(r"\.whl")),
+        ("Python", re.compile(r"(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])", re.IGNORECASE)),
+        ("PyPI", re.compile(r"(?<![A-Za-z0-9_])PyPI(?![A-Za-z0-9_])", re.IGNORECASE)),
+        ("PEP <数字>", re.compile(r"(?<![A-Za-z0-9_])PEP\s+\d+", re.IGNORECASE)),
+        ("trove", re.compile(r"(?<![A-Za-z0-9_])trove(?![A-Za-z0-9_])", re.IGNORECASE)),
+        ("wheel", re.compile(r"(?<![A-Za-z0-9_])wheel(?![A-Za-z0-9_])", re.IGNORECASE)),
+        ("abi3", re.compile(r"(?<![A-Za-z0-9_])abi3(?![A-Za-z0-9_])", re.IGNORECASE)),
+        ("cp<三位数字>", re.compile(r"(?<![A-Za-z0-9_])cp\d{3}(?![A-Za-z0-9_])", re.IGNORECASE)),
+        (".whl", re.compile(r"\.whl", re.IGNORECASE)),
         (" :: ", re.compile(r" :: ")),
+        ("wheel 平台标签（例如 linux_aarch64）", re.compile(r"(?<![A-Za-z0-9_])(?:linux|ohos|manylinux)_[a-z0-9_]+")),
     )
 
+    def term_hits(self, name, located):
+        """located 是 (JSON pointer, 文本) 的序列；返回其中含有词表里写法的位置的说明。"""
+        hits = []
+        for pointer, text in located:
+            for term, pattern in self.TERMS:
+                if pattern.search(text):
+                    hits.append("%s 的 %s 含有 %s" % (name, pointer, term))
+        return hits
+
     def test_descriptions_do_not_contain_ecosystem_specific_terms(self):
+        """schema/ 下各生态共用的 Schema 文件里的 description。"""
         checked = skipped = 0
         hits = []
         for path in sorted(SCHEMA_DIR.rglob("*.schema.json")):
@@ -2258,29 +2281,49 @@ class TestSharedSchemaDescriptions(unittest.TestCase):
             name = path.relative_to(ROOT).as_posix()
             for entry in entries:
                 skipped += sum(1 for _ in descriptions_outside(entry, []))
-            for pointer, text in descriptions_outside(doc, entries):
-                checked += 1
-                for term, pattern in self.TERMS:
-                    if pattern.search(text):
-                        hits.append("%s 的 %s 含有 %s" % (name, pointer, term))
+            located = list(descriptions_outside(doc, entries))
+            checked += len(located)
+            hits += self.term_hits(name, located)
         self.assertGreater(skipped, 0, "没有找到登记生态的 if/then 条目，跳过规则失效")
         self.assertGreater(checked, 200)
+        self.assertEqual(hits, [], "\n".join(hits))
+
+    def test_taxonomy_descriptions_do_not_contain_ecosystem_specific_terms(self):
+        """taxonomy.json 里各生态共用的说明，范围见 taxonomy_descriptions。"""
+        doc = json.loads((ROOT / "taxonomy.json").read_text(encoding="utf-8"))
+        located = list(taxonomy_descriptions(doc))
+        self.assertGreater(len(located), 10)
+        hits = self.term_hits("taxonomy.json", located)
         self.assertEqual(hits, [], "\n".join(hits))
 
     def test_terms_match_whole_words_only(self):
         cases = {
             "Python 是 wheel 的平台标签": True,
             "identity.ecosystem 是python时": True,
+            "identity.ecosystem 是 PYTHON 时": True,
+            "Wheel 是平台标签": True,
+            "PyPI 的分类器": True,
+            "按 pep 503 规范化": True,
+            "Trove 分类器": True,
             "例如 cp312、abi3": True,
+            "例如 CP312、ABI3": True,
             "按 PEP 503 规范化": True,
             "Topic :: Software Development": True,
             "文件名以 .whl 结尾": True,
+            "文件名以 .WHL 结尾": True,
+            "例如 linux_aarch64": True,
+            "例如 manylinux_2_28_aarch64": True,
+            "平台标识是 ohos_aarch64": True,
             "pythonic": False,
             "python3": False,
             "wheels": False,
             "cp31": False,
             "cp3121": False,
             "whl": False,
+            "在 linux 上": False,
+            "aarch64": False,
+            "foolinux_aarch64": False,
+            "sdist 是源码包": False,
         }
         for text, expected in cases.items():
             with self.subTest(text=text):
