@@ -2186,6 +2186,107 @@ class TestRepoJsonConvention(unittest.TestCase):
         self.assertGreater(checked, 200)
 
 
+def _escape_pointer(token):
+    return str(token).replace("~", "~0").replace("/", "~1")
+
+
+def _refs_under(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref" and isinstance(value, str):
+                yield value
+            else:
+                yield from _refs_under(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _refs_under(value)
+
+
+def ecosystem_entries(doc):
+    """Schema 根对象 allOf 里登记生态的 if/then 条目：then 里引用了 ecosystems/ 下文件的那些元素。"""
+    entries = []
+    for item in doc.get("allOf", []):
+        if isinstance(item, dict) and any(ref.startswith("ecosystems/") for ref in _refs_under(item.get("then"))):
+            entries.append(item)
+    return entries
+
+
+def descriptions_outside(node, skipped):
+    """(JSON pointer, 文本) 的序列：node 里所有是字符串的 description，skipped 里的对象及其子树除外。"""
+    skipped = tuple(skipped)
+
+    def walk(obj, pointer, inside_skipped):
+        if isinstance(obj, dict):
+            inside_skipped = inside_skipped or any(obj is entry for entry in skipped)
+            if not inside_skipped and isinstance(obj.get("description"), str):
+                yield pointer + "/description", obj["description"]
+            for key, value in obj.items():
+                yield from walk(value, pointer + "/" + _escape_pointer(key), inside_skipped)
+        elif isinstance(obj, list):
+            for index, value in enumerate(obj):
+                yield from walk(value, "%s/%d" % (pointer, index), inside_skipped)
+
+    yield from walk(node, "", False)
+
+
+class TestSharedSchemaDescriptions(unittest.TestCase):
+    """各生态共用的 Schema 文件里，description 不出现只属于某一个生态的写法；这些写法只放在 schema/ecosystems/ 下。
+    登记生态的 if/then 条目（见 ecosystem_entries）不检查。"""
+
+    TERMS = (
+        ("Python", re.compile(r"(?<![A-Za-z0-9_])Python(?![A-Za-z0-9_])")),
+        ("python", re.compile(r"(?<![A-Za-z0-9_])python(?![A-Za-z0-9_])")),
+        ("PyPI", re.compile(r"(?<![A-Za-z0-9_])PyPI(?![A-Za-z0-9_])")),
+        ("pypi", re.compile(r"(?<![A-Za-z0-9_])pypi(?![A-Za-z0-9_])")),
+        ("PEP <数字>", re.compile(r"(?<![A-Za-z0-9_])PEP\s+\d+")),
+        ("trove", re.compile(r"(?<![A-Za-z0-9_])trove(?![A-Za-z0-9_])")),
+        ("wheel", re.compile(r"(?<![A-Za-z0-9_])wheel(?![A-Za-z0-9_])")),
+        ("abi3", re.compile(r"(?<![A-Za-z0-9_])abi3(?![A-Za-z0-9_])")),
+        ("cp<三位数字>", re.compile(r"(?<![A-Za-z0-9_])cp\d{3}(?![A-Za-z0-9_])")),
+        (".whl", re.compile(r"\.whl")),
+        (" :: ", re.compile(r" :: ")),
+    )
+
+    def test_descriptions_do_not_contain_ecosystem_specific_terms(self):
+        checked = skipped = 0
+        hits = []
+        for path in sorted(SCHEMA_DIR.rglob("*.schema.json")):
+            if V.ECOSYSTEMS_DIRNAME in path.relative_to(SCHEMA_DIR).parts:
+                continue
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            entries = ecosystem_entries(doc)
+            name = path.relative_to(ROOT).as_posix()
+            for entry in entries:
+                skipped += sum(1 for _ in descriptions_outside(entry, []))
+            for pointer, text in descriptions_outside(doc, entries):
+                checked += 1
+                for term, pattern in self.TERMS:
+                    if pattern.search(text):
+                        hits.append("%s 的 %s 含有 %s" % (name, pointer, term))
+        self.assertGreater(skipped, 0, "没有找到登记生态的 if/then 条目，跳过规则失效")
+        self.assertGreater(checked, 200)
+        self.assertEqual(hits, [], "\n".join(hits))
+
+    def test_terms_match_whole_words_only(self):
+        cases = {
+            "Python 是 wheel 的平台标签": True,
+            "identity.ecosystem 是python时": True,
+            "例如 cp312、abi3": True,
+            "按 PEP 503 规范化": True,
+            "Topic :: Software Development": True,
+            "文件名以 .whl 结尾": True,
+            "pythonic": False,
+            "python3": False,
+            "wheels": False,
+            "cp31": False,
+            "cp3121": False,
+            "whl": False,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(any(pattern.search(text) for _, pattern in self.TERMS), expected)
+
+
 @unittest.skipIf(jsonschema is None, "没有安装第三方的 jsonschema")
 class TestReferenceAgreement(unittest.TestCase):
     """自带的 Schema 校验与 jsonschema（参照实现）对每个样例的通过与否一致。
