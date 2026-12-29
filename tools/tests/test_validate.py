@@ -1115,6 +1115,253 @@ class TestAddingEcosystem(unittest.TestCase):
                     self.assertEqual([(i.code, i.path, i.message) for i in issues], [("schema/not", "/identity/" + field, "不允许的取值：含有换行符")])
 
 
+class TestEcosystemKeywords(unittest.TestCase):
+    """分类器的层级分隔符和版本号后缀的比较次序按生态从生态 Schema 顶层的扩展关键字里取（x-classifier-separator、x-version-order），
+    写法和没有定义时的处理见 schema/ecosystems/README.md 的“扩展关键字”。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        shutil.copytree(SCHEMA_DIR, self.root / "schema")
+        shutil.copy2(ROOT / "taxonomy.json", self.root / "taxonomy.json")
+        self.python_file = self.root / "schema" / "ecosystems" / "python.schema.json"
+
+    def write_ecosystem(self, name, keywords):
+        """在临时目录的 schema/ecosystems/ 下登记一个生态，顶层只写给出的扩展关键字。"""
+        doc = {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": name, "description": "测试用。", "$defs": {}}
+        doc.update(keywords)
+        path = self.root / "schema" / "ecosystems" / ("%s.schema.json" % name)
+        path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def set_python_keywords(self, **keywords):
+        """改临时目录里 Python 生态 Schema 顶层的扩展关键字。"""
+        doc = json.loads(self.python_file.read_text(encoding="utf-8"))
+        doc.update(keywords)
+        self.python_file.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    @staticmethod
+    def taxonomy(keywords, rules):
+        """只有给定规则的词表。rules 里每项是 (ecosystem, 规则里分类器的写法)，规则都归到分类 lib。"""
+        doc = {
+            "taxonomy_version": 1,
+            "categories": [
+                {"id": "other", "name_zh": "其他", "description": "没有规则命中。", "topics": []},
+                {"id": "lib", "name_zh": "库", "description": "库。", "topics": [{"id": "t", "name_zh": "主题"}]},
+            ],
+            "facets": {"role": {"values": [{"id": "library", "name_zh": "库"}]}},
+            "rules": [
+                {"id": "r%d" % i, "ecosystem": ecosystem, "priority": 100, "match": {"classifiers": [pattern]}, "result": {"category": "lib", "topics": ["t"]}}
+                for i, (ecosystem, pattern) in enumerate(rules)
+            ],
+            "facet_rules": {
+                "defaults": {},
+                "rules": [
+                    {"id": "f%d" % i, "ecosystem": ecosystem, "match": {"classifiers": [pattern]}, "result": {"role": ["library"]}}
+                    for i, (ecosystem, pattern) in enumerate(rules)
+                ],
+            },
+        }
+        return V.Taxonomy(doc, "taxonomy.json", keywords)
+
+    @staticmethod
+    def hits(taxonomy, ecosystem, classifiers):
+        return taxonomy.classify(ecosystem, classifiers, [], [])["rules"]
+
+    def test_python_definitions_keep_the_former_behaviour(self):
+        keywords = V.EcosystemKeywords()
+        self.assertEqual(keywords.registered(), {"python"})
+        self.assertEqual(keywords.classifier_separator("python"), " :: ")
+        order = keywords.version_order("python")
+        ordered = ["1.0.dev1", "1.0a1", "1.0b1", "1.0rc1", "1.0", "1.0.post1"]
+        for a, b in zip(ordered, ordered[1:]):
+            self.assertLess(V.compare_versions(a, b, order), 0, "%s < %s" % (a, b))
+        self.assertEqual(V.compare_versions("3.12", "3.12.0", order), 0)
+        self.assertLess(V.compare_versions("3.12.15", "3.13", order), 0)
+        self.assertGreater(V.compare_versions("1.0.0.post1", "1.0.0", order), 0)
+        # 同一组里的写法次序相同，再按写法的文字比较：a1 < alpha1，c1 和 rc1 都在 b 和正式版之间；单独成一段的后缀并到前一段上
+        for same in (("1.0.0.dev1", "1.0.0dev1"), ("1.0.0.post1", "1.0.0post1")):
+            self.assertEqual(V.compare_versions(*same, order), 0, same)
+        chain = ["1.0.0.dev1", "1.0.0a1", "1.0.0alpha1", "1.0.0b1", "1.0.0beta2", "1.0.0c1", "1.0.0pre1", "1.0.0preview1", "1.0.0rc1", "1.0.0", "1.0.0.post1"]
+        for a, b in zip(chain, chain[1:]):
+            self.assertLess(V.compare_versions(a, b, order), 0, "%s < %s" % (a, b))
+        self.assertLess(V.compare_versions("1.0.0", "1.0.0zz", order), 0)
+        self.assertLess(V.compare_versions("1.0.0zz", "1.0.0.post1", order), 0)
+        # 直接调用（没有指明次序）时用的就是 Python 生态的次序
+        self.assertEqual(V.version_key("1.0.0rc1"), V.version_key("1.0.0rc1", order))
+        self.assertEqual(V.compare_versions("1.0.0rc1", "1.0.0"), -1)
+        self.assertEqual([V.compare_versions(a, b) for a, b in zip(ordered, ordered[1:])], [-1] * (len(ordered) - 1))
+        # when 表达式：例子里的结果不变
+        variables = {"runtime_version": "version"}
+
+        def holds(expr, version):
+            return V.eval_when(V.parse_when(expr), {"runtime_version": version}, variables, order)
+
+        self.assertTrue(holds('runtime_version < "3.13"', "3.12.15"))
+        self.assertFalse(holds('runtime_version < "3.13"', "3.13.11"))
+        self.assertTrue(holds('runtime_version < "3.13.0"', "3.13.0rc1"))
+        self.assertFalse(holds('runtime_version >= "3.13.0"', "3.13.0rc1"))
+        self.assertTrue(holds('runtime_version > "3.13.0"', "3.13.0.post1"))
+        self.assertTrue(holds('runtime_version < "3.13.0"', "3.13.0.dev1"))
+
+    def test_separator_is_taken_from_the_ecosystem_of_each_rule(self):
+        self.write_ecosystem("demo", {"x-classifier-separator": "/"})
+        keywords = V.EcosystemKeywords(self.root / "schema")
+        taxonomy = self.taxonomy(keywords, [("demo", "Lib/Net"), ("python", "Topic :: Net")])
+        # 同一个分类器、同一个写法，分隔符不同，命中结果不同
+        self.assertTrue(V._classifier_matches("Lib/Net/HTTP", "Lib/Net", "/"))
+        self.assertFalse(V._classifier_matches("Lib/Net/HTTP", "Lib/Net", " :: "))
+        self.assertFalse(V._classifier_matches("Lib/Net/HTTP", "Lib/Net"))  # 没有分隔符：只按整条相等匹配
+        self.assertTrue(V._classifier_matches("Lib/Net", "Lib/Net", " :: "))
+        # 每条规则按自己的生态取分隔符
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net/HTTP"]), ["r0"])
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net :: HTTP"]), [])
+        self.assertEqual(self.hits(taxonomy, "python", ["Topic :: Net :: HTTP"]), ["r1"])
+        self.assertEqual(self.hits(taxonomy, "python", ["Topic/Net/HTTP"]), [])
+        # classify(None, …) 用所有生态的规则，每条规则仍按自己的生态取分隔符
+        self.assertEqual(self.hits(taxonomy, None, ["Lib/Net/HTTP"]), ["r0"])
+        self.assertEqual(self.hits(taxonomy, None, ["Topic :: Net :: HTTP"]), ["r1"])
+        self.assertEqual(self.hits(taxonomy, None, ["Lib/Net/HTTP", "Topic :: Net :: HTTP"]), ["r0", "r1"])
+        # 维度规则相同
+        self.assertEqual(taxonomy.derive_facets("demo", ["Lib/Net/HTTP"], [], [])["role"], ["library"])
+        self.assertEqual(taxonomy.derive_facets("demo", ["Lib/Net :: HTTP"], [], [])["role"], [])
+        self.assertEqual(taxonomy.derive_facets("python", ["Topic :: Net :: HTTP"], [], [])["role"], ["library"])
+        # 把 demo 的分隔符换掉，同一条规则对同一个分类器的结果跟着变
+        self.write_ecosystem("demo", {"x-classifier-separator": " :: "})
+        taxonomy = self.taxonomy(V.EcosystemKeywords(self.root / "schema"), [("demo", "Lib/Net")])
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net/HTTP"]), [])
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net :: HTTP"]), ["r0"])
+        # 仓库里的规则都是 Python 生态的，只用 " :: " 命中
+        real = V.load_taxonomy(ROOT / "taxonomy.json")
+        self.assertEqual(real.classify(None, ["Topic :: Software Development :: Testing :: Mocking"], [], [])["category"], "dev-test")
+        self.assertEqual(real.classify(None, ["Topic/Software Development/Testing/Mocking"], [], [])["category"], "other")
+
+    def test_version_order_is_taken_from_the_ecosystem(self):
+        # 次序换成 rc 和 dev 都排在正式版之后（rc 在前，dev 在后）
+        swapped = {"x-version-order": {"post": [["rc"], ["dev"]]}}
+        self.write_ecosystem("demo", swapped)
+        keywords = V.EcosystemKeywords(self.root / "schema")
+        demo, python = keywords.version_order("demo"), keywords.version_order("python")
+        # 同一对版本号，次序不同，结果不同
+        for a, b in (("1.0rc1", "1.0"), ("1.0.dev1", "1.0"), ("1.0.dev1", "1.0rc1")):
+            with self.subTest(a=a, b=b):
+                self.assertLess(V.compare_versions(a, b, python), 0)
+                self.assertGreater(V.compare_versions(a, b, demo), 0)
+        self.assertEqual(V.compare_versions("1.0", "1.0.0", demo), 0)
+        self.assertLess(V.compare_versions("3.12.15", "3.13", demo), 0)
+
+        # 校验文件时按文件所属生态的次序求值：把临时副本里 Python 的次序换成上面的，同一个 when 表达式的结果就变了
+        entry = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))["runtimes"]["python-3.13"]
+        cell = {"ecosystem": "python", "default": ["python-3.13"], "runtimes": {"python-3.13": dict(entry, version="3.13.0rc1")}}
+
+        def codes(ctx):
+            ctx.runtimes = V.RuntimesRegistry(cell, "runtimes.json")
+            return [i.code for i in V._check_whens({"patches": [{"when": 'runtime_version >= "3.13.0"'}]}, "python", ctx, ["python-3.13"])]
+
+        self.assertEqual(codes(V.Context()), ["when/never-true"])  # Python 的次序：rc1 在正式版之前
+        self.set_python_keywords(**swapped)
+        self.assertEqual(codes(V.Context(spec_root=self.root)), [])  # 换了次序：rc1 在正式版之后，条件成立
+
+    def test_undefined_keywords_fall_back(self):
+        # 登记了但没有写扩展关键字（demo），以及没有登记的生态（rust、None）：分隔符和次序都没有定义
+        self.write_ecosystem("demo", {})
+        keywords = V.EcosystemKeywords(self.root / "schema")
+        taxonomy = self.taxonomy(keywords, [("demo", "Lib/Net")])
+        for ecosystem in ("demo", "rust", None):
+            with self.subTest(ecosystem=ecosystem):
+                separator, order = keywords.classifier_separator(ecosystem), keywords.version_order(ecosystem)
+                self.assertEqual((separator, order.pre, order.post, order.release_rank), ("", [], [], 0))
+                # 分类器只按整条相等匹配
+                self.assertTrue(V._classifier_matches("Lib/Net", "Lib/Net", separator))
+                self.assertFalse(V._classifier_matches("Lib/Net/HTTP", "Lib/Net", separator))
+                # 每段先比数字部分，再按后缀的文字和数字比较：带后缀的段排在没有后缀的段之后；单独成一段的后缀不并到前一段上
+                self.assertLess(V.compare_versions("1.0", "1.0a1", order), 0)
+                self.assertLess(V.compare_versions("1.0a1", "1.0a2", order), 0)
+                self.assertLess(V.compare_versions("1.0a1", "1.0b1", order), 0)
+                self.assertGreater(V.compare_versions("1.0rc1", "1.0", order), 0)
+                self.assertGreater(V.compare_versions("1.0.dev1", "1.0", order), 0)
+                self.assertLess(V.compare_versions("1.0", "1.0.post1", order), 0)
+                self.assertEqual(V.compare_versions("3.12", "3.12.0", order), 0)
+                self.assertLess(V.compare_versions("3.12.15", "3.13", order), 0)
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net"]), ["r0"])
+        self.assertEqual(self.hits(taxonomy, "demo", ["Lib/Net/HTTP"]), [])
+        # 校验文件时，没有定义次序的生态也按这个办法比较
+        entry = json.loads((FIXTURES / "files" / "valid" / "runtimes.json").read_text(encoding="utf-8"))["runtimes"]["python-3.13"]
+        ctx = V.Context()
+        ctx.runtimes = V.RuntimesRegistry({"ecosystem": "python", "default": ["python-3.13"], "runtimes": {"python-3.13": dict(entry, version="1.0rc1")}}, "runtimes.json")
+        doc = {"patches": [{"when": 'runtime_version >= "1.0"'}]}
+
+        def codes(ecosystem):
+            return [i.code for i in V._check_whens(doc, ecosystem, ctx, ["python-3.13"])]
+
+        self.assertEqual(codes("python"), ["when/never-true"])  # Python 的次序：rc1 在正式版之前
+        self.assertEqual(codes("demo"), [])  # 没有定义次序：按文字比较，rc1 排在正式版之后
+        self.assertEqual(codes(None), [])
+
+    def test_broken_keywords_are_spec_errors(self):
+        cases = {
+            "分隔符不是字符串": {"x-classifier-separator": [" :: "]},
+            "分隔符是空字符串": {"x-classifier-separator": ""},
+            "次序不是对象": {"x-version-order": [["dev"]]},
+            "次序里有别的键": {"x-version-order": {"pre": [["dev"]], "rc": [["rc"]]}},
+            "pre 不是数组的数组": {"x-version-order": {"pre": ["dev"]}},
+            "组里有不是字符串的项": {"x-version-order": {"pre": [["dev", 1]]}},
+            "组是空的": {"x-version-order": {"pre": [[]]}},
+            "写法里有不是字母的字符": {"x-version-order": {"post": [["post-1"]]}},
+        }
+        for label, keywords in cases.items():
+            with self.subTest(case=label):
+                self.write_ecosystem("demo", keywords)
+                with self.assertRaises(V.SpecError) as caught:
+                    V.EcosystemKeywords(self.root / "schema").definitions("demo")
+                message = str(caught.exception)
+                self.assertIn("schema/ecosystems/demo.schema.json", message)
+                self.assertIn("x-classifier-separator" if "x-classifier-separator" in keywords else "x-version-order", message)
+                # 校验工具在开始校验之前读取所有已登记生态的定义：demo 的关键字写错，整个工具都无法继续
+                with self.assertRaises(V.SpecError):
+                    V.Context(spec_root=self.root)
+        self.write_ecosystem("demo", {"x-classifier-separator": " :: ", "x-version-order": {"pre": [["dev"]]}})
+        self.assertEqual(V.EcosystemKeywords(self.root / "schema").version_order("demo").pre, [("dev",)])
+        V.Context(spec_root=self.root)  # 写对了就能继续
+
+    def test_tools_exit_with_2_when_a_keyword_is_broken(self):
+        self.set_python_keywords(**{"x-classifier-separator": 5})
+        tools = self.root / "tools"
+        tools.mkdir()
+        for name in ("validate", "classify"):
+            shutil.copy2(ROOT / "tools" / name, tools / name)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        proc = subprocess.run([sys.executable, str(tools / "validate"), str(FIXTURES / "files" / "valid" / "port.json"), "--json"], capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("错误：", proc.stderr)
+        self.assertIn("x-classifier-separator", proc.stderr)
+        body = json.loads(proc.stdout)
+        self.assertEqual((body["ok"], body["error"]["kind"]), (False, "spec"))
+        self.assertIn("schema/ecosystems/python.schema.json", body["error"]["message"])
+        proc = subprocess.run([sys.executable, str(tools / "classify"), "--ecosystem", "python", str(EXAMPLE / "package.json"), "--json"], capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("错误：生态 Schema 有问题：", proc.stderr)
+        body = json.loads(proc.stdout)
+        self.assertEqual((body["ok"], body["error"]["kind"]), (False, "spec"))
+        self.assertIn("x-classifier-separator", body["error"]["message"])
+        # 另一个生态的关键字写错：校验工具读取所有已登记生态的定义，无法继续；分类工具只读取 --ecosystem 指定的生态，照常工作
+        self.set_python_keywords(**{"x-classifier-separator": " :: "})
+        self.write_ecosystem("demo", {"x-classifier-separator": ""})
+        package = json.loads((EXAMPLE / "package.json").read_text(encoding="utf-8"))
+        package["upstream"]["classifiers"] = ["Topic :: Software Development :: Testing :: Mocking"]
+        path = self.root / "package.json"
+        path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(tools / "validate"), str(path), "--json"], capture_output=True, text=True, env=env)
+        self.assertEqual((proc.returncode, json.loads(proc.stdout)["error"]["kind"]), (2, "spec"), proc.stdout + proc.stderr)
+        proc = subprocess.run([sys.executable, str(tools / "classify"), "--ecosystem", "python", str(path), "--json"], capture_output=True, text=True, env=env)
+        self.assertEqual((proc.returncode, json.loads(proc.stdout)["packages"][0]["category"]), (0, "dev-test"), proc.stdout + proc.stderr)
+        # 词表有问题时分类工具的说明不变
+        broken = self.root / "taxonomy.json"
+        broken.write_text("{", encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(tools / "classify"), "--taxonomy", str(broken), "--ecosystem", "python", str(EXAMPLE / "package.json")], capture_output=True, text=True, env=env)
+        self.assertEqual((proc.returncode, "分类词表有问题" in proc.stderr), (2, True), proc.stdout + proc.stderr)
+
+
 class TestExampleAndTemplates(unittest.TestCase):
     def test_example_package(self):
         code, result = run([EXAMPLE])

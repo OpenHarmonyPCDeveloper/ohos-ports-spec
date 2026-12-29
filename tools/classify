@@ -196,6 +196,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         taxonomy = V.load_taxonomy(Path(args.taxonomy) if args.taxonomy else SPEC_ROOT / "taxonomy.json")
         if args.ecosystem not in known_ecosystems(taxonomy):
             parser.error("分类词表里没有 %s 生态的规则" % args.ecosystem)
+        try:
+            # 这个生态的分类器层级分隔符取自生态 Schema：先读出来，Schema 有问题时还没有处理任何文件
+            taxonomy.keywords.definitions(args.ecosystem)
+        except V.SpecError as e:
+            return _fail(json_requested, "spec", "生态 Schema 有问题：%s" % e)
         entries: List[Dict[str, Any]] = []
         written = 0
         for path in paths:

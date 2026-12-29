@@ -14,7 +14,7 @@
 
 ## 生态 Schema 要提供的定义
 
-生态 Schema 顶层没有校验关键字，只在 `$defs` 里提供定义，供通用 Schema 引用。每个字段都要写 `description`，字段说明文档是从它生成的。
+生态 Schema 的顶层只写扩展关键字（见下文“扩展关键字”），校验用的定义都在 `$defs` 里，供通用 Schema 引用。每个字段都要写 `description`，字段说明文档是从它生成的。
 
 | `$defs` 里的名字 | 内容 | 谁引用它 |
 |---|---|---|
@@ -43,7 +43,8 @@ Python 另外拆出了一些被引用的定义（例如 `normalized_name`、`pep
    - 依赖、版本号这类有固定写法的字符串用 `pattern` 表达；
    - 条件必填用 `if`/`then`，并在 `if` 上写 `"x-condition": "<一句人可读的条件>"`，文档生成工具用它生成“必填”一栏；
    - 用 `not` 禁止某种取值时（例如字段不能含有换行符），在 `not` 里用 `description` 写明被禁止的是什么（例如“含有换行符”），校验工具把它放进报错信息。字段可以为 null 时，在 `not` 里同时写 `"type": "string"`，否则 null 也会被拒绝；
-   - `runtime_entry` 写成 `allOf`（共用的 `runtime-entry` 定义 + 本生态的字段），并写 `"unevaluatedProperties": false`。
+    - `runtime_entry` 写成 `allOf`（共用的 `runtime-entry` 定义 + 本生态的字段），并写 `"unevaluatedProperties": false`；
+    - 在顶层用扩展关键字写明本生态的分类器层级分隔符和版本号后缀的比较次序（`x-classifier-separator`、`x-version-order`，见下文“扩展关键字”）。
 
 2. 在通用 Schema 里登记新生态：
    - `port.schema.json`、`compat.schema.json`：把 `ecosystem` 属性里的 `$ref`（它直接引用 Python 的定义）改成 `oneOf`，列出 Python 的定义和新生态的同一个定义（`$defs.port`、`$defs.compat`）；再在 `allOf` 里仿照已有的 `if`/`then` 加一段，条件是 `ecosystem.name`，`then` 引用新生态的 `port_file`（`compat_file`）。
@@ -53,7 +54,7 @@ Python 另外拆出了一些被引用的定义（例如 `normalized_name`、`pep
 
 3. `when` 变量在 `schema/common/basics.schema.json` 的 `"x-when-variables"` 里声明，是通用的：`runtime`（运行时键）、`runtime_name`（运行时的名字）、`runtime_version`（运行时的具体版本）、`abi_generation`、`api_level`、`arch`。运行时一律用“运行时的名字 + 运行时的具体版本”表示，不用某个生态自己的叫法，所以一般不需要增补。确有必要时，在生态 Schema 的顶层也写一个 `"x-when-variables"`，格式是 `变量名: {"type": "integer" | "string" | "version", "description": "…"}`，校验工具会把它和通用的合并。目前没有生态增补。
 
-4. 校验工具 `tools/validate` 对所有生态通用的部分不需要改：生态名必须是已登记的生态（按 `schema/ecosystems/` 下的文件名判断，构建记录、验证记录、运行时登记文件三处，未登记的报告 `ecosystem/unknown`）；`RuntimesRegistry.cell` 从运行时登记条目取 `runtime`、`runtime_name`、`runtime_version` 等变量的值。工具里有四处检查只针对 Python，新生态有类似规则时在括号里的位置加上：
+4. 校验工具 `tools/validate` 对所有生态通用的部分不需要改：生态名必须是已登记的生态（按 `schema/ecosystems/` 下的文件名判断，构建记录、验证记录、运行时登记文件三处，未登记的报告 `ecosystem/unknown`）；`RuntimesRegistry.cell` 从运行时登记条目取 `runtime`、`runtime_name`、`runtime_version` 等变量的值；分类器匹配用的层级分隔符和版本号比较用的后缀次序按生态从生态 Schema 顶层的扩展关键字里读取（见“扩展关键字”），新生态在自己的 Schema 里写明即可。工具里有四处检查只针对 Python，新生态有类似规则时在括号里的位置加上：
    - 包名按 PEP 503 规范化（`_check_identity` 和 `scan_package`）；
    - 版本号里的 `!` 在目录名里换成 `_`（`_check_identity`）；
    - compat.json 的 `install` 与制品文件名的对应（`check_compat`）；
@@ -65,14 +66,25 @@ Python 另外拆出了一些被引用的定义（例如 `normalized_name`、`pep
 
 7. `templates/` 下目前是 Python 生态的模板。按需为新生态编写最小骨架，参照现有模板的写法（占位符用 `__名称__` 的形式，替换后必须能通过校验）。
 
-## 两个扩展关键字
+## 扩展关键字
 
-| 关键字 | 写在哪 | 用途 |
-|---|---|---|
-| `x-condition` | `if` 上；`oneOf`、`anyOf` 的分支上 | 一句人可读的条件。校验工具把它附在由这条条件引起的错误后面，文档生成工具用它生成“必填”一栏 |
-| `x-when-variables` | `schema/common/basics.schema.json` 的顶层；生态 Schema 的顶层也可以有 | 声明 `when` 变量及其类型。前者是通用的，后者是生态增补的 |
+| 关键字 | 写在哪 | 写法 | 用途 |
+|---|---|---|---|
+| `x-condition` | `if` 上；`oneOf`、`anyOf` 的分支上 | 一句人可读的条件 | 校验工具把它附在由这条条件引起的错误后面，文档生成工具用它生成“必填”一栏 |
+| `x-when-variables` | `schema/common/basics.schema.json` 的顶层；生态 Schema 的顶层也可以有 | `变量名: {"type": "integer" \| "string" \| "version", "description": "…"}` | 声明 `when` 变量及其类型。前者是通用的，后者是生态增补的 |
+| `x-classifier-separator` | 生态 Schema 的顶层 | 一个不为空的字符串 | 上游分类器的层级分隔符。分类词表里按分类器匹配的规则（`rules`、`facet_rules`）用它做前缀匹配：分类器等于规则里的写法，或者以“规则里的写法 + 分隔符”开头（见 `docs/分类词表.md` 的“自动分类规则”）。每条规则用它自己的 `ecosystem` 所对应的生态的分隔符 |
+| `x-version-order` | 生态 Schema 的顶层 | `{"pre": [[…], …], "post": [[…], …]}`，`pre`、`post` 都可以省略；每一组是不为空的字符串数组，只能由字母组成 | 版本号每段后缀的比较次序：`pre` 里的各组依次排在正式版（没有后缀）之前，`post` 里的各组排在正式版之后；同一组里的写法次序相同，次序相同时再按写法的文字和后面的数字比较。后缀按开头归入最先匹配的写法。`when` 表达式里的版本号按它比较（见 `docs/流程规则.md` 的“构建矩阵与适用条件”） |
 
-它们都以 `x-` 开头，标准的 JSON Schema 校验器会忽略；本仓库的两个工具会用到。
+它们都以 `x-` 开头，标准的 JSON Schema 校验器会忽略；本仓库的校验工具、分类工具和文档生成工具会用到。
+
+Python 生态的定义（`python.schema.json`）：分类器的层级分隔符是 `" :: "`；后缀的次序按 PEP 440，`dev` < `a`/`alpha` < `b`/`beta` < `c`/`rc`/`pre`/`preview` < 正式版 < `post`/`rev`/`r`，写成 `pre` 是 `[["dev"], ["a", "alpha"], ["b", "beta"], ["c", "rc", "pre", "preview"]]`、`post` 是 `[["post", "rev", "r"]]`；单独成一段的后缀（`1.0.dev1`、`1.0.post1`）并到前一段上。
+
+生态没有登记，或者生态的 Schema 里没有写这两个关键字时，工具按下面的办法处理：
+
+- 没有定义分隔符时，分类器只按整条相等匹配，针对上级分类器的规则不命中下级分类器。
+- 没有定义次序时，版本号的每一段先比数字部分，再按后缀的文字和数字比较，所有带后缀的段都排在同一个数字的没有后缀的段之后；单独成一段的后缀不并到前一段上。
+
+关键字的写法有问题时（例如分隔符不是不为空的字符串，次序不是字符串数组的数组，`x-version-order` 里出现了 `pre`、`post` 之外的键），校验工具和分类工具以退出码 2 结束并说明原因：校验工具在开始校验之前读取所有已登记生态的定义；分类工具在处理文件之前读取 `--ecosystem` 所指定的生态的定义。
 
 ## 通用 Schema 用到的 draft 2020-12 关键字
 

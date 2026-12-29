@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **校验工具和分类工具按生态取分类器的层级分隔符、按生态比较版本号**：两个工具的共用代码里不再写死某一种生态的写法，改为从生态 Schema 顶层的扩展关键字读取：`x-classifier-separator`（上游分类器的层级分隔符，分类词表里按分类器匹配的规则用它做前缀匹配，每条规则用自己的 `ecosystem` 所对应的生态的分隔符）和 `x-version-order`（版本号每段后缀的比较次序，`when` 表达式里的版本号按文件所属生态的次序比较）。Python 生态的定义写在 `schema/ecosystems/python.schema.json` 里，与此前工具里写死的相同，Python 生态的分类结果和 `when` 表达式的求值结果都没有变化。生态没有登记、或者生态的 Schema 里没有写这两个关键字时，分类器只按整条相等匹配，版本号每一段先比数字部分、再按后缀的文字和数字比较。关键字的写法有问题时，两个工具以退出码 2 结束并说明原因（校验工具在开始校验之前读取所有已登记生态的定义，分类工具在处理文件之前读取 `--ecosystem` 所指定的生态的定义）。写法和增加生态的步骤见 `schema/ecosystems/README.md`。
+
 ### Fixed
 
 - **`upstream.classifiers` 的说明是生态中立的写法**：Schema 里这个字段的说明、`docs/字段说明.md` 里对应的表格行和 `docs/分类词表.md` 信号表里 `classifiers` 这一行不再有只适用于 Python 的写法；PyPI 的写法在 `docs/分类词表.md` 的“Python 生态的写法”一节。字段的格式和校验工具的行为都没有变化。

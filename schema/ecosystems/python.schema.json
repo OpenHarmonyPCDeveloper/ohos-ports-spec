@@ -2,6 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Python 生态扩展",
   "description": "Python 生态对各格式的扩展部分。通用 Schema 在文件的生态名是 python 时引用这里的 $defs：port.json 的 ecosystem 对象用 port，compat.json 用 compat，构建记录用 build_record_file 里的各项，运行时登记条目用 runtime_entry。增加生态的方法见本目录的 README.md。",
+  "x-classifier-separator": " :: ",
+  "x-version-order": {
+    "pre": [
+      [
+        "dev"
+      ],
+      [
+        "a",
+        "alpha"
+      ],
+      [
+        "b",
+        "beta"
+      ],
+      [
+        "c",
+        "rc",
+        "pre",
+        "preview"
+      ]
+    ],
+    "post": [
+      [
+        "post",
+        "rev",
+        "r"
+      ]
+    ]
+  },
   "$defs": {
     "name": {
       "type": "string",

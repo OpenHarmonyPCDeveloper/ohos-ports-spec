@@ -319,17 +319,89 @@ _TOKEN_RE = re.compile(
     re.X,
 )
 
-# 版本号每段的后缀的次序：开发版 < a < b < rc < 正式版 < post。
-_PRE_RANK: List[Tuple[Tuple[str, ...], int]] = [
-    (("dev",), 0),
-    (("a", "alpha"), 1),
-    (("b", "beta"), 2),
-    (("c", "rc", "pre", "preview"), 3),
-    (("post", "rev", "r"), 5),
-]
-_RELEASE_RANK = 4
-# 缺掉的段按 ".0" 算。
-_PAD_KEY = (0, 0, (_RELEASE_RANK, "", 0))
+class VersionOrder:
+    """版本号每段后缀的比较次序，由生态定义（生态 Schema 顶层的 x-version-order）。
+
+    pre 里的各组依次排在正式版（没有后缀的段）之前，post 里的各组排在正式版之后；同一组里的写法次序相同，
+    次序相同时再按后缀的文字和后面的数字比较（a1 < alpha1）。
+    后缀按开头归入最先匹配的写法（写成 rc1 的后缀归入 rc）。只由这些写法和数字组成的段（1.0.dev1、1.0.post1）
+    并到前一段上。没有任何组时，所有后缀都按正式版算，再按后缀的文字和数字比较。"""
+
+    def __init__(self, pre: Sequence[Sequence[str]] = (), post: Sequence[Sequence[str]] = ()):
+        self.pre = [tuple(group) for group in pre]
+        self.post = [tuple(group) for group in post]
+        self.release_rank = len(self.pre)
+        self._ranks: List[Tuple[str, int]] = [(name, rank) for rank, group in enumerate(self.pre) for name in group]
+        self._ranks += [(name, self.release_rank + 1 + rank) for rank, group in enumerate(self.post) for name in group]
+        names = [re.escape(name) for name, _ in self._ranks]
+        self._standalone = re.compile("^(?:%s)[0-9]*$" % "|".join(names)) if names else None
+
+    def rank(self, letters: str) -> int:
+        """一段里数字部分后面的字母部分的次序；不属于任何一组时是正式版的次序。"""
+        for name, rank in self._ranks:
+            if letters.startswith(name):
+                return rank
+        return self.release_rank
+
+    def is_standalone(self, segment: str) -> bool:
+        """这一段（已转成小写）是否是单独成一段的后缀，例如 dev1、post1。"""
+        return bool(self._standalone and self._standalone.match(segment))
+
+
+_DEFAULT_KEYWORDS: Optional["EcosystemKeywords"] = None
+
+
+def default_version_order() -> VersionOrder:
+    """没有指明生态时（直接调用 version_key、compare_versions、eval_when）用的次序：Python 生态的，从生态 Schema 里读取。
+    校验文件时不用它，用的是文件所属生态的次序。"""
+    global _DEFAULT_KEYWORDS
+    if _DEFAULT_KEYWORDS is None:
+        _DEFAULT_KEYWORDS = EcosystemKeywords()
+    return _DEFAULT_KEYWORDS.version_order("python")
+
+
+def _suffix_key(rest: str, order: VersionOrder) -> Tuple[int, str, int]:
+    """一段里数字部分后面的后缀的比较键：(次序, 后缀文字, 后缀里的数字)。"""
+    if not rest:
+        return (order.release_rank, "", 0)
+    m = re.match(r"^([A-Za-z]+)([0-9]*)$", rest)
+    if not m:
+        return (order.release_rank, rest, 0)
+    return (order.rank(m.group(1)), m.group(1), int(m.group(2) or 0))
+
+
+def version_key(v: str, order: Optional[VersionOrder] = None) -> List[Tuple[int, int, Tuple[int, str, int]]]:
+    """把版本号变成可以比较的键：按点分段，每段先比数字部分，再比后缀。
+
+    单独成一段的后缀（1.0.dev1、1.0.post1）并到前一段上；缺掉的段按 0 算，所以 3.12 等于 3.12.0。
+    后缀的次序取 order，不指定时见 default_version_order。"""
+    if order is None:
+        order = default_version_order()
+    keys: List[List[Any]] = []
+    for comp in str(v).split("."):
+        m = re.match(r"^([0-9]+)(.*)$", comp)
+        if m:
+            keys.append([0, int(m.group(1)), _suffix_key(m.group(2).lower(), order)])
+            continue
+        low = comp.lower()
+        if order.is_standalone(low) and keys and keys[-1][0] == 0:
+            keys[-1][2] = _suffix_key(low, order)
+            continue
+        keys.append([1, 0, (order.release_rank, low, 0)])
+    return [tuple(k) for k in keys]
+
+
+def compare_versions(a: str, b: str, order: Optional[VersionOrder] = None) -> int:
+    """按版本语义比较两个版本号，返回 -1、0、1。后缀的次序取 order，不指定时见 default_version_order。"""
+    if order is None:
+        order = default_version_order()
+    ka, kb = version_key(a, order), version_key(b, order)
+    n = max(len(ka), len(kb))
+    pad = (0, 0, (order.release_rank, "", 0))  # 缺掉的段按 ".0" 算
+    ka += [pad] * (n - len(ka))
+    kb += [pad] * (n - len(kb))
+    return (ka > kb) - (ka < kb)
+
 
 _OPS = {
     "==": lambda c: c == 0,
@@ -339,56 +411,6 @@ _OPS = {
     ">": lambda c: c > 0,
     ">=": lambda c: c >= 0,
 }
-
-
-def _suffix_rank(rest: str) -> int:
-    if not rest:
-        return _RELEASE_RANK
-    for prefixes, rank in _PRE_RANK:
-        if rest.startswith(prefixes):
-            return rank
-    return _RELEASE_RANK
-
-
-def _suffix_key(rest: str) -> Tuple[int, str, int]:
-    """一段里数字部分后面的后缀的比较键：(次序, 后缀文字, 后缀里的数字)。"""
-    if not rest:
-        return (_RELEASE_RANK, "", 0)
-    m = re.match(r"^([A-Za-z]+)([0-9]*)$", rest)
-    if not m:
-        return (_RELEASE_RANK, rest, 0)
-    return (_suffix_rank(m.group(1)), m.group(1), int(m.group(2) or 0))
-
-
-_SUFFIX_ONLY_RE = re.compile(r"^(?:dev|a|alpha|b|beta|c|rc|pre|preview|post|rev|r)[0-9]*$")
-
-
-def version_key(v: str) -> List[Tuple[int, int, Tuple[int, str, int]]]:
-    """把版本号变成可以比较的键：按点分段，每段先比数字部分，再比后缀。
-
-    单独成一段的后缀（1.0.dev1、1.0.post1）并到前一段上；缺掉的段按 0 算，所以 3.12 等于 3.12.0。
-    """
-    keys: List[List[Any]] = []
-    for comp in str(v).split("."):
-        m = re.match(r"^([0-9]+)(.*)$", comp)
-        if m:
-            keys.append([0, int(m.group(1)), _suffix_key(m.group(2).lower())])
-            continue
-        low = comp.lower()
-        if _SUFFIX_ONLY_RE.match(low) and keys and keys[-1][0] == 0:
-            keys[-1][2] = _suffix_key(low)
-            continue
-        keys.append([1, 0, (_RELEASE_RANK, low, 0)])
-    return [tuple(k) for k in keys]
-
-
-def compare_versions(a: str, b: str) -> int:
-    """按版本语义比较两个版本号，返回 -1、0、1。"""
-    ka, kb = version_key(a), version_key(b)
-    n = max(len(ka), len(kb))
-    ka += [_PAD_KEY] * (n - len(ka))
-    kb += [_PAD_KEY] * (n - len(kb))
-    return (ka > kb) - (ka < kb)
 
 
 def tokenize_when(s: str) -> List[Tuple[str, str, int]]:
@@ -507,13 +529,13 @@ def check_when(node: Tuple, variables: Dict[str, str]) -> Optional[str]:
     return None
 
 
-def eval_when(node: Tuple, ctx: Dict[str, Any], variables: Dict[str, str]) -> bool:
-    """在一个运行时上求值。ctx 是变量名到取值的映射。"""
+def eval_when(node: Tuple, ctx: Dict[str, Any], variables: Dict[str, str], order: Optional[VersionOrder] = None) -> bool:
+    """在一个运行时上求值。ctx 是变量名到取值的映射；order 是版本号比较的次序，不指定时见 default_version_order。"""
     kind = node[0]
     if kind == "and":
-        return eval_when(node[1], ctx, variables) and eval_when(node[2], ctx, variables)
+        return eval_when(node[1], ctx, variables, order) and eval_when(node[2], ctx, variables, order)
     if kind == "or":
-        return eval_when(node[1], ctx, variables) or eval_when(node[2], ctx, variables)
+        return eval_when(node[1], ctx, variables, order) or eval_when(node[2], ctx, variables, order)
     _, op, var, literal = node
     actual = ctx.get(var)
     if actual is None:
@@ -523,7 +545,7 @@ def eval_when(node: Tuple, ctx: Dict[str, Any], variables: Dict[str, str]) -> bo
             return False
         c = (actual > literal) - (actual < literal)
     elif variables.get(var) == "version":
-        c = compare_versions(str(actual), str(literal))
+        c = compare_versions(str(actual), str(literal), order)
     else:
         a, b = str(actual), str(literal)
         c = (a > b) - (a < b)
@@ -1035,6 +1057,104 @@ SUPPORTED_KEYWORDS = frozenset(
 
 
 # --------------------------------------------------------------------------
+# 生态 Schema 顶层的扩展关键字
+# --------------------------------------------------------------------------
+class EcosystemKeywords:
+    """各生态 Schema 顶层以 x- 开头的扩展关键字（写法见 schema/ecosystems/README.md），工具按生态从这里取：
+
+    x-classifier-separator  上游分类器的层级分隔符，不为空的字符串
+    x-version-order         版本号每段后缀的比较次序，{"pre": [[…], …], "post": [[…], …]}，两个键都可以省略
+
+    按需读取 schema/ecosystems/<生态名>.schema.json。生态没有登记时不读文件。没有登记、或者登记了但没有写某个关键字时，
+    那个关键字按没有定义处理：分隔符是空字符串（分类器只按整条相等匹配），次序是没有任何组的 VersionOrder。
+    关键字的写法有问题时抛 SpecError。"""
+
+    SEPARATOR = "x-classifier-separator"
+    ORDER = "x-version-order"
+
+    def __init__(self, schema_dir: Path = SCHEMA_DIR):
+        self.schema_dir = Path(schema_dir)
+        self._registry = SchemaRegistry(self.schema_dir)
+        self._registered: Optional[Set[str]] = None
+        self._definitions: Dict[str, Tuple[str, VersionOrder]] = {}
+
+    def registered(self) -> Set[str]:
+        """已登记的生态名：schema/ecosystems/ 下 <生态名>.schema.json 的文件名。"""
+        if self._registered is None:
+            names: Set[str] = set()
+            try:
+                for entry in (self.schema_dir / ECOSYSTEMS_DIRNAME).iterdir():
+                    if entry.is_file() and entry.name.endswith(ECOSYSTEM_SUFFIX):
+                        names.add(entry.name[: -len(ECOSYSTEM_SUFFIX)])
+            except OSError:
+                pass
+            self._registered = names
+        return self._registered
+
+    def definitions(self, ecosystem: Optional[str]) -> Tuple[str, VersionOrder]:
+        """一个生态的 (分类器的层级分隔符, 版本号每段后缀的比较次序)。"""
+        if ecosystem not in self.registered():
+            return "", VersionOrder()
+        if ecosystem not in self._definitions:
+            path = self.schema_dir / ECOSYSTEMS_DIRNAME / ("%s%s" % (ecosystem, ECOSYSTEM_SUFFIX))
+            self._definitions[ecosystem] = self._parse(self._registry.document(path), path)
+        return self._definitions[ecosystem]
+
+    def load_all(self) -> None:
+        """读取所有已登记生态的定义。有关键字写错时在这里就抛 SpecError，不等到用到它。"""
+        for ecosystem in sorted(self.registered()):
+            self.definitions(ecosystem)
+
+    def classifier_separator(self, ecosystem: Optional[str]) -> str:
+        return self.definitions(ecosystem)[0]
+
+    def version_order(self, ecosystem: Optional[str]) -> VersionOrder:
+        return self.definitions(ecosystem)[1]
+
+    def _parse(self, doc: Any, path: Path) -> Tuple[str, VersionOrder]:
+        """检查一个生态 Schema 顶层的扩展关键字的写法，返回 (分隔符, 次序)；有问题时抛 SpecError。"""
+        try:
+            name = path.relative_to(self.schema_dir.parent).as_posix()
+        except ValueError:
+            name = str(path)
+        if not isinstance(doc, dict):
+            raise SpecError("生态 Schema %s 不是一个 JSON 对象" % name)
+        separator = doc.get(self.SEPARATOR)
+        if separator is None:
+            separator = ""
+        elif not isinstance(separator, str) or not separator:
+            raise SpecError(
+                "生态 Schema %s 的 %s 应是不为空的字符串，实际是 %s" % (name, self.SEPARATOR, _show(separator))
+            )
+        pre: List[List[str]] = []
+        post: List[List[str]] = []
+        order = doc.get(self.ORDER)
+        if order is not None:
+            if not isinstance(order, dict) or set(order) - {"pre", "post"}:
+                raise SpecError(
+                    "生态 Schema %s 的 %s 应是对象，只含 pre 和 post 两个可选的键，实际是 %s" % (name, self.ORDER, _show(order))
+                )
+            for key, groups in (("pre", pre), ("post", post)):
+                entries = order.get(key, [])
+                if not isinstance(entries, list):
+                    raise SpecError(
+                        "生态 Schema %s 的 %s 里，%s 应是数组的数组，实际是 %s" % (name, self.ORDER, key, _show(entries))
+                    )
+                for entry in entries:
+                    if not (
+                        isinstance(entry, list)
+                        and entry
+                        and all(isinstance(s, str) and re.fullmatch(r"[A-Za-z]+", s) for s in entry)
+                    ):
+                        raise SpecError(
+                            "生态 Schema %s 的 %s 里，%s 的每一组应是不为空的字符串数组（只由字母组成、次序相同的写法），实际是 %s"
+                            % (name, self.ORDER, key, _show(entry))
+                        )
+                    groups.append(entry)
+        return separator, VersionOrder(pre, post)
+
+
+# --------------------------------------------------------------------------
 # 分类词表
 # --------------------------------------------------------------------------
 FACET_NAMES = ("role", "interface", "audience", "languages")
@@ -1059,24 +1179,27 @@ def _normalize_requirement(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _classifier_matches(classifier: str, pattern: str) -> bool:
-    """分类器的前缀匹配：等于规则里的写法，或者以“规则里的写法 + ` :: `”开头。"""
-    return classifier == pattern or classifier.startswith(pattern + " :: ")
+def _classifier_matches(classifier: str, pattern: str, separator: str = "") -> bool:
+    """分类器的前缀匹配：等于规则里的写法，或者以“规则里的写法 + 该生态的层级分隔符”开头。
+
+    separator 是规则所属生态的层级分隔符（生态 Schema 的 x-classifier-separator）；没有定义时是空字符串，这时只按整条相等匹配。"""
+    return classifier == pattern or bool(separator) and classifier.startswith(pattern + separator)
 
 
 def _strings(value: Any) -> List[str]:
     return [x for x in _as_list(value) if isinstance(x, str)]
 
 
-def _rule_hits(rule: Dict[str, Any], classifiers: List[str], keywords: List[str], requires: List[str]) -> bool:
-    """规则是否命中。match 里写了的信号都要命中；同一种信号里有任意一项命中即可。keywords 的元素都已规范化。"""
+def _rule_hits(rule: Dict[str, Any], classifiers: List[str], keywords: List[str], requires: List[str], separator: str = "") -> bool:
+    """规则是否命中。match 里写了的信号都要命中；同一种信号里有任意一项命中即可。keywords 的元素都已规范化。
+    separator 是规则所属生态的层级分隔符，见 _classifier_matches。"""
     match = _as_dict(rule.get("match"))
     if not match:
         return False
     for signal, patterns in match.items():
         patterns = _strings(patterns)
         if signal == "classifiers":
-            hit = any(_classifier_matches(c, p) for c in classifiers for p in patterns)
+            hit = any(_classifier_matches(c, p, separator) for c in classifiers for p in patterns)
         elif signal == "keywords":
             patterns = [_normalize_keyword(p) for p in patterns]
             hit = any(_phrase_in(k, p) for k in keywords for p in patterns)
@@ -1095,8 +1218,10 @@ def _priority(rule: Dict[str, Any]) -> int:
 
 
 class Taxonomy:
-    def __init__(self, doc: Any, source: str):
+    def __init__(self, doc: Any, source: str, keywords: Optional[EcosystemKeywords] = None):
         self.source = source
+        # 规则按分类器匹配时用的层级分隔符，取规则自己的生态在生态 Schema 里的定义
+        self.keywords = keywords if keywords is not None else EcosystemKeywords()
         if not isinstance(doc, dict):
             raise SpecError("分类词表 %s 不是一个 JSON 对象" % source)
         self.version = doc.get("taxonomy_version")
@@ -1191,16 +1316,17 @@ class Taxonomy:
         return cleaned
 
     def classify(self, ecosystem: Optional[str], classifiers: Any, keywords: Any, requires: Any) -> Dict[str, Any]:
-        """按 rules 重现一级分类和二级主题。ecosystem 是 None 时用所有生态的规则。
+        """按 rules 重现一级分类和二级主题。ecosystem 是 None 时用所有生态的规则，每条规则按它自己的生态取分类器的层级分隔符。
 
         返回 category、topics 和命中的规则 id。规则见 docs/分类词表.md 的“自动分类规则”。"""
         classifiers, keywords, requires = _strings(classifiers), [_normalize_keyword(k) for k in _strings(keywords)], _strings(requires)
-        hits = [
-            _as_dict(r)
-            for r in self.rules
-            if (ecosystem is None or _as_dict(r).get("ecosystem") == ecosystem)
-            and _rule_hits(r, classifiers, keywords, requires)
-        ]
+        hits: List[Dict[str, Any]] = []
+        for r in self.rules:
+            rule = _as_dict(r)
+            if ecosystem is not None and rule.get("ecosystem") != ecosystem:
+                continue
+            if _rule_hits(r, classifiers, keywords, requires, self.keywords.classifier_separator(rule.get("ecosystem"))):
+                hits.append(rule)
         if any(_priority(r) > FALLBACK_PRIORITY for r in hits):
             hits = [r for r in hits if _priority(r) > FALLBACK_PRIORITY]  # 兜底规则不参与合并
         if not hits:
@@ -1222,6 +1348,7 @@ class Taxonomy:
         按关键词、依赖的规则：命中的都生效。结果按规则在数组里的顺序。"""
         classifiers, keywords = _strings(classifiers), [_normalize_keyword(k) for k in _strings(keywords)]
         requires = _strings(requires)
+        separator = self.keywords.classifier_separator(ecosystem)
         rules = [_as_dict(r) for r in self.facet_rules if r.get("ecosystem") == ecosystem]
         out: Dict[str, List[str]] = {name: [] for name in FACET_NAMES}
 
@@ -1232,14 +1359,14 @@ class Taxonomy:
                         out[facet_name].append(v)
 
         for rule in rules:
-            if "classifiers" not in _as_dict(rule.get("match")) and _rule_hits(rule, classifiers, keywords, requires):
+            if "classifiers" not in _as_dict(rule.get("match")) and _rule_hits(rule, classifiers, keywords, requires, separator):
                 add(rule)
         by_classifier = [r for r in rules if "classifiers" in _as_dict(r.get("match"))]
         lengths: Dict[Tuple[int, str], int] = {}  # (规则的序号, 上游分类器) → 这条规则里匹配它的最长写法的长度
         best: Dict[str, int] = {}  # 上游分类器 → 所有规则里匹配它的最长写法
         for i, rule in enumerate(by_classifier):
             for c in classifiers:
-                n = max((len(p) for p in _strings(_as_dict(rule.get("match"))["classifiers"]) if _classifier_matches(c, p)), default=0)
+                n = max((len(p) for p in _strings(_as_dict(rule.get("match"))["classifiers"]) if _classifier_matches(c, p, separator)), default=0)
                 if n:
                     lengths[(i, c)] = n
                     best[c] = max(best.get(c, 0), n)
@@ -1293,11 +1420,11 @@ class Taxonomy:
         return issues
 
 
-def load_taxonomy(path: Path) -> Taxonomy:
+def load_taxonomy(path: Path, keywords: Optional[EcosystemKeywords] = None) -> Taxonomy:
     doc, issues = load_json_file(path)
     if doc is None:
         raise SpecError("分类词表读不出来：%s" % "；".join(i.message for i in issues))
-    return Taxonomy(doc, _display(path))
+    return Taxonomy(doc, _display(path), keywords)
 
 
 # --------------------------------------------------------------------------
@@ -1371,25 +1498,18 @@ class Context:
     ):
         self.spec_root = Path(spec_root)
         self.registry = SchemaRegistry(self.spec_root / "schema")
-        self.taxonomy = load_taxonomy(taxonomy_path or self.spec_root / "taxonomy.json")
+        # 生态 Schema 顶层的扩展关键字（分类器的层级分隔符、版本号后缀的比较次序）：读词表和校验文件时按生态取值
+        self.ecosystem_keywords = EcosystemKeywords(self.spec_root / "schema")
+        self.ecosystem_keywords.load_all()
+        self.taxonomy = load_taxonomy(taxonomy_path or self.spec_root / "taxonomy.json", self.ecosystem_keywords)
         self.lenient = lenient
         self.forbidden_paths = tuple(DEFAULT_FORBIDDEN_PATHS) + tuple(forbidden_paths)
         self.runtimes: Optional[RuntimesRegistry] = None
         self._runtimes_searched = False
-        self._ecosystems: Optional[Set[str]] = None
 
     def ecosystems(self) -> Set[str]:
         """已登记的生态名：schema/ecosystems/ 下 <生态名>.schema.json 的文件名。"""
-        if self._ecosystems is None:
-            directory = self.spec_root / "schema" / ECOSYSTEMS_DIRNAME
-            self._ecosystems = set()
-            try:
-                for entry in directory.iterdir():
-                    if entry.is_file() and entry.name.endswith(ECOSYSTEM_SUFFIX):
-                        self._ecosystems.add(entry.name[: -len(ECOSYSTEM_SUFFIX)])
-            except OSError:
-                pass
-        return self._ecosystems
+        return self.ecosystem_keywords.registered()
 
     def when_variables(self, ecosystem: Optional[str]) -> Dict[str, str]:
         """when 表达式里可以用的变量及其类型：通用的，加上生态增补的。"""
@@ -1516,12 +1636,15 @@ def _matrix_issues(doc: Dict[str, Any], ecosystem: Optional[str], ctx: Context) 
 
 
 def _check_whens(doc: Dict[str, Any], ecosystem: Optional[str], ctx: Context, matrix: Optional[List[str]]) -> List[Issue]:
-    """检查 when 表达式的语法和变量，并报告在构建矩阵的所有单元上都不成立的条件。"""
+    """检查 when 表达式的语法和变量，并报告在构建矩阵的所有单元上都不成立的条件。
+
+    版本号的比较按文件所属生态的次序（生态 Schema 的 x-version-order）；生态没有定义时见 EcosystemKeywords。"""
     issues: List[Issue] = []
     whens = _walk_whens(doc)
     if not whens:
         return issues
     variables = ctx.when_variables(ecosystem)
+    order = ctx.ecosystem_keywords.version_order(ecosystem)
     registry = ctx.runtimes
     for pointer, expr in whens:
         try:
@@ -1535,7 +1658,7 @@ def _check_whens(doc: Dict[str, Any], ecosystem: Optional[str], ctx: Context, ma
             continue
         if matrix and registry is not None:
             cells = [c for c in (registry.cell(k) for k in matrix) if c is not None]
-            if cells and not any(eval_when(node, c, variables) for c in cells):
+            if cells and not any(eval_when(node, c, variables, order) for c in cells):
                 issues.append(
                     warning(
                         "when/never-true",
