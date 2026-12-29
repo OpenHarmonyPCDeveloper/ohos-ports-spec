@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "runtimes.json",
-  "description": "运行时和工具链的登记文件（kind = runtimes）。放在各生态的仓库里，例如 ohos-pypi-ports 的 builders/runtimes.json；本仓库只定义格式。port.json 和 compat.json 的 matrix.runtimes 取这里的键。",
+  "description": "运行时和工具链的登记文件（kind = runtimes）。放在各生态的仓库里；本仓库只定义格式。port.json 和 compat.json 的 matrix.runtimes 取这里的键。",
   "allOf": [
     {
       "$ref": "#/$defs/common"

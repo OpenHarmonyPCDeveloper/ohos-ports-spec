@@ -5,11 +5,11 @@
   "x-when-variables": {
     "runtime": {
       "type": "string",
-      "description": "运行时键，即运行时登记文件里 runtimes 对象的键，例如 \"python-3.12\"。只能用 == 和 != 比较。"
+      "description": "运行时键，即运行时登记文件里 runtimes 对象的键。只能用 == 和 != 比较。"
     },
     "runtime_name": {
       "type": "string",
-      "description": "运行时的名字，即运行时登记条目的 name，例如 \"python\"。只能用 == 和 != 比较。"
+      "description": "运行时的名字，即运行时登记条目的 name。只能用 == 和 != 比较。"
     },
     "runtime_version": {
       "type": "version",
@@ -284,7 +284,7 @@
         "license",
         "summary"
       ],
-      "description": "构建时 package.json 里各字段的快照。生态扩展部分由生态 Schema 定义，Python 是 ecosystem 对象。",
+      "description": "构建时 package.json 里各字段的快照。生态扩展部分由生态 Schema 定义。",
       "properties": {
         "category": {
           "$ref": "#/$defs/id",
@@ -334,7 +334,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "运行时的名字，例如 python。when 表达式里 runtime_name 取这个值；它的取值参与 when 表达式的求值，不能含有换行符（LF 或 CR）。",
+          "description": "运行时的名字。when 表达式里 runtime_name 取这个值；它的取值参与 when 表达式的求值，不能含有换行符（LF 或 CR）。",
           "not": {
             "description": "含有换行符",
             "pattern": "[\\n\\r]"
@@ -388,7 +388,7 @@
             "string",
             "null"
           ],
-          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "description": "ABI 标签，写法由生态定义；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
           "not": {
             "type": "string",
             "description": "含有换行符",
@@ -432,7 +432,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "运行时的名字，例如 python；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "description": "运行时的名字；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
           "not": {
             "description": "含有换行符",
             "pattern": "[\\n\\r]"
@@ -452,7 +452,7 @@
             "string",
             "null"
           ],
-          "description": "ABI 标签，写法由生态定义（Python 例如 cp312、abi3）；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
+          "description": "ABI 标签，写法由生态定义；没有时为 null；它用来说明运行时环境，应当是单行的值，不能含有换行符（LF 或 CR）。",
           "not": {
             "type": "string",
             "description": "含有换行符",

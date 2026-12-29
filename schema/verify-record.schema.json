@@ -101,7 +101,7 @@
         "ecosystem": {
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-          "description": "生态名，例如 python。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "description": "生态名。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
           "not": {
             "description": "含有换行符",
             "pattern": "[\\n\\r]"

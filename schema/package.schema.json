@@ -47,7 +47,7 @@
     "name": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
-      "description": "规范化包名，与包目录名一致。Python 按 PEP 503：全部小写，连续的 -、_、. 合并为 -。"
+      "description": "规范化包名，与包目录名一致。规范化的写法由生态的扩展规定。"
     },
     "category": {
       "description": "一级分类，取值见分类词表里 categories 的 id。",

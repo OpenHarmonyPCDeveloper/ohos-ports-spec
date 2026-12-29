@@ -65,17 +65,17 @@
         "version": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._+!-]*$",
-          "description": "上游发布的版本号，与版本目录名一致（Python 含 ! 的版本在目录名里把 ! 换成 _）。"
+          "description": "上游发布的版本号，与版本目录名一致（生态的扩展另有规定的除外）。写法由生态的扩展规定。"
         },
         "requires_runtime": {
           "type": "string",
           "minLength": 1,
-          "description": "上游声明的运行时版本范围，例如 >=3.9。写法由生态扩展定义；Python 是 PEP 440 的版本说明符。"
+          "description": "上游声明的运行时版本范围。写法由生态扩展定义。"
         },
         "platform_tag": {
           "type": "string",
           "minLength": 1,
-          "description": "发布时产物的平台标识，写法由生态扩展定义（Python 是 wheel 的平台标签，例如 ohos_aarch64）。"
+          "description": "发布时产物的平台标识，写法由生态扩展定义。"
         },
         "retag_from": {
           "type": "string",

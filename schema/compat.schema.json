@@ -64,12 +64,12 @@
         "version": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._+!-]*$",
-          "description": "上游发布的版本号，与版本目录名一致（Python 含 ! 的版本在目录名里把 ! 换成 _）。"
+          "description": "上游发布的版本号，与版本目录名一致（生态的扩展另有规定的除外）。写法由生态的扩展规定。"
         },
         "requires_runtime": {
           "type": "string",
           "minLength": 1,
-          "description": "上游声明的运行时版本范围，例如 >=3.9。写法由生态扩展定义；Python 是 PEP 440 的版本说明符。"
+          "description": "上游声明的运行时版本范围。写法由生态扩展定义。"
         },
         "provides": {
           "type": "array",
@@ -112,7 +112,7 @@
                   "filename": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9._+*-]*$",
-                    "description": "上游制品的文件名，写法由生态扩展定义（Python 是 wheel 或源码包的文件名，例如 moonkite_fib-1.1.0-py3-none-any.whl）。"
+                    "description": "上游制品的文件名，写法由生态扩展定义。"
                   },
                   "sha256": {
                     "description": "上游制品的 sha256。",

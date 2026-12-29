@@ -259,7 +259,7 @@
       }
     },
     "compat_file": {
-      "description": "ecosystem.name 为 python 时，对 compat.json 通用字段的额外约束。",
+      "description": "ecosystem.name 为 python 时，对 compat.json 通用字段的额外约束。Python 生态里，`source.artifacts[].filename` 是 wheel 或源码包的文件名，例如 moonkite_fib-1.1.0-py3-none-any.whl；`ecosystem.install` 是 `wheel` 时制品必须是 `.whl` 文件，是 `sdist` 时不能是 `.whl` 文件。",
       "properties": {
         "name": {
           "description": "必须是按 PEP 503 规范化的包名。",

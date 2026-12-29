@@ -157,7 +157,7 @@
             "object",
             "null"
           ],
-          "description": "产物的描述，由生态扩展定义（Python 见 schema/ecosystems/python.schema.json 的 build_record_artifact）。构建失败时为 null。"
+          "description": "产物的描述，由生态扩展定义。构建失败时为 null。"
         },
         "patches_applied": {
           "type": "array",
@@ -180,7 +180,7 @@
           "$ref": "#/$defs/result"
         },
         "metadata_snapshot": {
-          "description": "构建时 package.json 里各字段的快照；taxonomy_version 记下构建时使用的分类词表版本。生态扩展字段由生态 Schema 定义（Python 是 ecosystem 对象）。",
+          "description": "构建时 package.json 里各字段的快照；taxonomy_version 记下构建时使用的分类词表版本。生态扩展字段由生态 Schema 定义。",
           "$ref": "common/basics.schema.json#/$defs/metadata-snapshot"
         },
         "audit": {
@@ -188,7 +188,7 @@
             "object",
             "null"
           ],
-          "description": "产物的检查结果，由生态扩展定义（Python 见 schema/ecosystems/python.schema.json 的 build_record_audit）。构建失败时为 null。"
+          "description": "产物的检查结果，由生态扩展定义。构建失败时为 null。"
         }
       }
     },
@@ -206,7 +206,7 @@
         "ecosystem": {
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-          "description": "生态名，例如 python。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
+          "description": "生态名。不能含有换行符（LF 或 CR）：它参与 record_id 的拼接，各项之间用换行符分隔。",
           "not": {
             "description": "含有换行符",
             "pattern": "[\\n\\r]"
