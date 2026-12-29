@@ -9,6 +9,7 @@
 ### Fixed
 
 - **`upstream.classifiers` 的说明是生态中立的写法**：Schema 里这个字段的说明、`docs/字段说明.md` 里对应的表格行和 `docs/分类词表.md` 信号表里 `classifiers` 这一行不再有只适用于 Python 的写法；PyPI 的写法在 `docs/分类词表.md` 的“Python 生态的写法”一节。字段的格式和校验工具的行为都没有变化。
+- **共用的 Schema 说明和文档是生态中立的写法**：各生态共用的 Schema 文件里字段的说明（`name`、`version`、`requires_runtime`、`platform_tag`、`source.artifacts[].filename`、`artifact`、`audit`、`metadata_snapshot`、`identity.ecosystem`、运行时的 `name` 和 `abi_tag` 等），`docs/分类词表.md`、`docs/目录规范.md`、`docs/流程规则.md`、`docs/权限与安全.md`，以及 `taxonomy.json` 里适用人群维度的说明，不再有只适用于 Python 的写法；`name` 和 `version` 的说明只写所有生态共用的规则。Python 的细节移到了各文档里标明 Python 的段落和 `schema/ecosystems/python.schema.json`。字段的格式和校验工具的行为都没有变化。
 
 ## [0.3.0] - 2026-12-28
 
