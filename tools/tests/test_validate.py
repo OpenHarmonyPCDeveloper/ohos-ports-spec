@@ -190,6 +190,22 @@ def without_trailing_newline(node):
     return node
 
 
+def tracked_json_files():
+    """git 工作区里已跟踪的 JSON 文件（Path 的列表，已排序）。仓库目录不是 git 工作区，或者取不到列表时返回 None。"""
+    if not (ROOT / ".git").exists():
+        return None
+    try:
+        proc = subprocess.run(["git", "ls-files", "-z", "--", "*.json"], cwd=str(ROOT), capture_output=True, check=False)
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    names = [os.fsdecode(part) for part in proc.stdout.split(b"\0") if part]
+    if not names:
+        return None
+    return sorted(ROOT / name for name in names)
+
+
 class TestWhenExpressions(unittest.TestCase):
     def test_parse_and_eval(self):
         cases = [
@@ -2137,6 +2153,15 @@ class TestRepoJsonConvention(unittest.TestCase):
 
     EXCLUDED_DIRS = {FIXTURES / "files" / "invalid", FIXTURES / "repo" / "duplicate-key", FIXTURES / "repo" / "syntax-error"}
 
+    @staticmethod
+    def json_files():
+        """仓库里的 JSON 文件。仓库目录是 git 工作区时只取已跟踪的文件，未跟踪的临时文件不参与检查；
+        不是 git 工作区（例如 git archive 的导出副本），或者取不到已跟踪文件列表时，扫描目录下的全部文件。"""
+        tracked = tracked_json_files()
+        if tracked is not None:
+            return tracked
+        return sorted(ROOT.rglob("*.json"))
+
     def test_all_json_files_follow_convention(self):
         checked = 0
 
@@ -2147,7 +2172,7 @@ class TestRepoJsonConvention(unittest.TestCase):
             except ValueError:
                 return False
 
-        for path in sorted(ROOT.rglob("*.json")):
+        for path in self.json_files():
             if any(under(path, d) for d in self.EXCLUDED_DIRS) or ".git" in path.parts:
                 continue
             checked += 1
