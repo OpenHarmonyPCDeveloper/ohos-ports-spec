@@ -80,7 +80,7 @@
         "retag_from": {
           "type": "string",
           "minLength": 1,
-          "description": "产物构建出来时的平台标识，改过标签时填写，例如 linux_aarch64。写法由生态扩展定义。"
+          "description": "产物构建出来时的平台标识，改过标签时填写。写法由生态扩展定义。"
         },
         "provides": {
           "type": "array",
