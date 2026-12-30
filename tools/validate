@@ -2116,6 +2116,21 @@ def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[
                 )
             )
     result = _as_dict(doc.get("result"))
+    snapshot = _as_dict(doc.get("metadata_snapshot"))
+    if identity.get("ecosystem") == "python" and result.get("build") == "success":
+        # 只针对 Python：port.json 的 ecosystem.script、ecosystem.cross_file 引用版本目录内的文件，
+        # 构建记录的 provenance.build_files 必须记下它们的 sha256（与 patches_applied 记录补丁的 sha256 同理）。
+        recorded = {_as_dict(item).get("file") for item in _as_list(provenance.get("build_files"))}
+        for _pointer, key in PYTHON_BUILD_FILE_FIELDS:
+            rel = _as_dict(snapshot.get("ecosystem")).get(key)
+            if isinstance(rel, str) and rel not in recorded:
+                issues.append(
+                    error(
+                        "provenance/build-files",
+                        "配方引用了 %s，但 provenance.build_files 里没有它的 sha256" % rel,
+                        "/provenance/build_files",
+                    )
+                )
     test = _as_dict(result.get("test"))
     issues.extend(_test_result_issues(test, "/result/test"))
     if result.get("build") == "failed" and test.get("verdict") not in ("not_run", "fail"):
@@ -2128,7 +2143,6 @@ def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[
         )
     if test.get("verdict") == "fail" and result.get("failure") is None:
         issues.append(warning("result/failure", "测试没有通过，但 result.failure 是 null", "/result/failure"))
-    snapshot = _as_dict(doc.get("metadata_snapshot"))
     snapshot_version = snapshot.get("taxonomy_version")
     if snapshot_version != ctx.taxonomy.version:
         # 词表的版本变了，快照是按旧版词表分类的：这份记录已经作废，不再拿当前词表检查它里面的分类

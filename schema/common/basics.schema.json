@@ -136,6 +136,10 @@
         "migrated_at": {
           "description": "迁移日期。",
           "$ref": "#/$defs/date"
+        },
+        "from_commit": {
+          "description": "该条目在旧仓库里所在提交的完整提交号；无法确定时省略。",
+          "$ref": "#/$defs/commit"
         }
       }
     },

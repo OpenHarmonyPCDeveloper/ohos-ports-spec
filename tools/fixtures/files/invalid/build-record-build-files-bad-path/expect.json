@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/provenance/build_files/0/file"
+    }
+  ],
+  "warnings": []
+}
