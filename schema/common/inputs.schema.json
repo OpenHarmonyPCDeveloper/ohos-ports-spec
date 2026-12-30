@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "inputs",
+  "description": "额外输入声明（kind = inputs）。放在版本目录的 build/ 下，由 port.json 里生态扩展定义的字段引用。声明主源码之外、构建前必须按 sha256 固定并组装进源码树或资源目录的输入。省略这一声明的包，构建时不得获取 source 之外的任何网络输入。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "resources",
+    "prepare"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "文件格式的版本，整数，从 1 开始。同一个大版本（仓库标签的主版本号，v0.x 阶段同样遵守）内只增加字段，不删除、不改名；删除或改名一个字段时加 1，同时发布一个新的次版本（标签的次版本号加 1），旧字段保留到下一个主版本。当前是 1。"
+    },
+    "kind": {
+      "type": "string",
+      "const": "inputs",
+      "description": "文件种类，固定是 inputs。"
+    },
+    "resources": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "basics.schema.json#/$defs/key"
+      },
+      "description": "按名称登记的额外输入，名称在文件内唯一，prepare 里用名称引用。",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "url",
+          "sha256"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "file",
+              "archive"
+            ],
+            "description": "file 是单个文件，用 copy 原样放置；archive 是压缩包，用 extract 解包后使用。"
+          },
+          "url": {
+            "description": "下载地址。",
+            "$ref": "basics.schema.json#/$defs/url"
+          },
+          "sha256": {
+            "description": "下载内容的 sha256，使用前核对。",
+            "$ref": "basics.schema.json#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "prepare": {
+      "type": "array",
+      "description": "构建前的组装步骤，按顺序执行：先于补丁和构建。任何步骤都不得覆盖源码树里已有的文件，目标路径不得超出 target 的根目录，压缩包里的符号链接一律不采用。",
+      "items": {
+        "oneOf": [
+          {
+            "x-condition": "只下载并核对时",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "resource"
+            ],
+            "properties": {
+              "action": {
+                "const": "fetch",
+                "description": "只下载、核对 sha256 并缓存，不放置到任何位置。"
+              },
+              "resource": {
+                "$ref": "basics.schema.json#/$defs/key"
+              }
+            }
+          },
+          {
+            "x-condition": "放置单个文件时",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "resource",
+              "target",
+              "destination"
+            ],
+            "properties": {
+              "action": {
+                "const": "copy",
+                "description": "把 file 类型的资源原样放到 target 下的 destination。"
+              },
+              "resource": {
+                "$ref": "basics.schema.json#/$defs/key"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "source",
+                  "resources"
+                ],
+                "description": "source 是解包后的主源码树；resources 是源码树之外的资源目录，供构建脚本按名称取用。"
+              },
+              "destination": {
+                "$ref": "#/$defs/relative_path",
+                "description": "目标文件在 target 下的相对路径。"
+              }
+            }
+          },
+          {
+            "x-condition": "解包压缩包时",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "resource",
+              "target",
+              "destination"
+            ],
+            "properties": {
+              "action": {
+                "const": "extract",
+                "description": "把 archive 类型的资源解包到 target 下的 destination。"
+              },
+              "resource": {
+                "$ref": "basics.schema.json#/$defs/key"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "source",
+                  "resources"
+                ],
+                "description": "source 是解包后的主源码树；resources 是源码树之外的资源目录，供构建脚本按名称取用。"
+              },
+              "destination": {
+                "$ref": "#/$defs/relative_path",
+                "description": "目标目录在 target 下的相对路径。"
+              },
+              "strip_components": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0,
+                "description": "解包时去掉路径开头的几层目录；省略时是 0。"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "relative_path": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}(?:/|$))(?!/)(?!.*//)(?!.*\\\\)[^/\\x00-\\x1f]+(?:/(?!\\.{1,2}(?:/|$))[^/\\x00-\\x1f]+)*$",
+      "description": "相对路径：不以 / 开头，不含空段、. 或 .. 段、反斜杠和控制字符。"
+    }
+  }
+}

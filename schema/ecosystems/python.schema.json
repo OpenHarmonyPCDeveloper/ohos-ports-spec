@@ -211,6 +211,10 @@
           "description": "meson 交叉编译配置文件的路径，必须在 build/ 下。",
           "$ref": "#/$defs/build_path"
         },
+        "inputs_file": {
+          "description": "额外输入声明文件的路径，必须在 build/ 下，文件按 schema/common/inputs.schema.json（kind = inputs）校验。省略表示主源码之外没有其他输入，构建时不得获取 source 之外的任何网络输入。",
+          "$ref": "#/$defs/build_path"
+        },
         "abi": {
           "type": "string",
           "enum": [

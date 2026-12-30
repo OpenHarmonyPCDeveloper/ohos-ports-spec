@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "package",
+  "name": "7lamps-util",
+  "category": "other",
+  "category_source": "auto",
+  "topics": [],
+  "role": [
+    "tool"
+  ],
+  "interface": [
+    "cli"
+  ],
+  "languages": [
+    "python"
+  ],
+  "keywords": [],
+  "taxonomy_version": 1,
+  "upstream": {
+    "registry_url": "https://example.invalid/pypi/7lamps-util/",
+    "homepage": null,
+    "source_repo": "https://example.invalid/git/7lamps-util.git",
+    "summary": null,
+    "license": null,
+    "classifiers": [],
+    "keywords": [],
+    "requires": [],
+    "harvested_at": "2026-12-20T08:00:00Z"
+  }
+}

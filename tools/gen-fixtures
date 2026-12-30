@@ -447,6 +447,37 @@ def valid_files(fix: Path, base: SimpleNamespace) -> None:
     base.build_record_reproducible = build_record_reproducible
     wjson(valid / "build-record.reproducible.json", build_record_reproducible)
 
+    # 额外输入声明：一个压缩包解包到资源目录，一个单文件复制进源码树
+    inputs = {
+        "schema_version": 1,
+        "kind": "inputs",
+        "resources": {
+            "zlib-src": {
+                "type": "archive",
+                "url": "https://example.invalid/files/zlib-1.2.13.tar.gz",
+                "sha256": h("zlib-1.2.13.tar.gz"),
+            },
+            "setup-config": {
+                "type": "file",
+                "url": "https://example.invalid/files/setup.cfg",
+                "sha256": h("setup.cfg"),
+            },
+        },
+        "prepare": [
+            {"action": "fetch", "resource": "setup-config"},
+            {"action": "copy", "resource": "setup-config", "target": "source", "destination": "setup.cfg"},
+            {
+                "action": "extract",
+                "resource": "zlib-src",
+                "target": "resources",
+                "destination": "zlib-1.2.13",
+                "strip_components": 1,
+            },
+        ],
+    }
+    base.inputs = inputs
+    wjson(valid / "inputs.json", inputs)
+
     compat_sdist = copy.deepcopy(compat_simple)
     compat_sdist["source"]["artifacts"] = [{"filename": "moonkite_fib-1.1.0.tar.gz", "sha256": h("moonkite_fib-1.1.0.tar.gz")}]
     compat_sdist["ecosystem"]["install"] = "sdist"
@@ -1233,6 +1264,48 @@ def invalid_cases(fix: Path, base: SimpleNamespace) -> None:
         errors=[("result/reproducibility", "/result/reproducibility")],
     )
 
+    # ---- 额外输入声明 ----
+    inputs_doc = copy.deepcopy(base.inputs)
+
+    def set_inputs(fn) -> dict:
+        return mut(inputs_doc, lambda d: fn(d))
+
+    case(
+        "inputs-copy-archive",
+        set_inputs(lambda d: d["prepare"][1].update(resource="zlib-src")),
+        errors=[("inputs/type-mismatch", "/prepare/1/resource")],
+    )
+    case(
+        "inputs-extract-file",
+        set_inputs(lambda d: d["prepare"][2].update(resource="setup-config")),
+        errors=[("inputs/type-mismatch", "/prepare/2/resource")],
+    )
+    case(
+        "inputs-unknown-resource",
+        set_inputs(lambda d: d["prepare"][0].update(resource="no-such-resource")),
+        errors=[("inputs/unknown-resource", "/prepare/0/resource")],
+    )
+    case(
+        "inputs-bad-destination",
+        set_inputs(lambda d: d["prepare"][1].update(destination="../outside.cfg")),
+        errors=[("schema/oneOf", "/prepare/1")],
+    )
+    case(
+        "inputs-missing-hash",
+        set_inputs(lambda d: d["resources"]["zlib-src"].pop("sha256")),
+        errors=[("schema/required", "/resources/zlib-src")],
+    )
+    case(
+        "inputs-bad-kind",
+        set_inputs(lambda d: d.update(kind="input")),
+        errors=[("kind/unknown", "")],
+    )
+    case(
+        "inputs-unknown-action",
+        set_inputs(lambda d: d["prepare"][1].update(action="overlay")),
+        errors=[("schema/oneOf", "/prepare/1")],
+    )
+
     # ---- JSON 语法和排版 ----
     case("raw-trailing-comma", None, text='{"schema_version": 1, "kind": "port",}', errors=[("json/syntax", "")])
     case("raw-comment", None, text='// 注释\n{"kind": "port"}\n', errors=[("json/syntax", "")])
@@ -1677,6 +1750,34 @@ def repo_cases(fix: Path, base: SimpleNamespace) -> None:
             ]
         ),
         lambda r: (r / S).rename(r / "packages" / "s" / "StarLamp_FFT"),
+    )
+
+    # port.json 引用 build/ 下的额外输入声明
+    def with_inputs(root: Path, inputs_doc: dict) -> None:
+        (root / M / "1.2.0" / "build").mkdir(exist_ok=True)
+        wjson(root / M / "1.2.0" / "build" / "inputs.json", inputs_doc)
+        edit(root / M / "1.2.0" / "port.json", lambda d: d["ecosystem"].update(inputs_file="build/inputs.json"))
+
+    port_120 = M + "/1.2.0/port.json"
+    repo_case("inputs-file", ok_repo(), lambda r: with_inputs(r, copy.deepcopy(base.inputs)))
+    repo_case(
+        "inputs-file-missing",
+        expect(errors=[("script/missing", port_120, "/ecosystem/inputs_file")]),
+        lambda r: edit(r / M / "1.2.0" / "port.json", lambda d: d["ecosystem"].update(inputs_file="build/inputs.json")),
+    )
+    bad_inputs = copy.deepcopy(base.inputs)
+    bad_inputs["prepare"][1]["resource"] = "zlib-src"
+    repo_case(
+        "inputs-file-type-mismatch",
+        expect(errors=[("inputs/type-mismatch", port_120, "/prepare/1/resource")]),
+        lambda r: with_inputs(r, bad_inputs),
+    )
+    stray_inputs = copy.deepcopy(base.inputs)
+    stray_inputs["prepare"][0]["resource"] = "no-such-resource"
+    repo_case(
+        "inputs-file-unknown-resource",
+        expect(errors=[("inputs/unknown-resource", port_120, "/prepare/0/resource")]),
+        lambda r: with_inputs(r, stray_inputs),
     )
 
 

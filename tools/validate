@@ -50,7 +50,11 @@ ECOSYSTEM_SUFFIX = ".schema.json"
 PYTHON_BUILD_FILE_FIELDS = (
     ("/ecosystem/script", "script"),
     ("/ecosystem/cross_file", "cross_file"),
+    ("/ecosystem/inputs_file", "inputs_file"),
 )
+
+# Python 扩展里引用 kind = inputs 文件（额外输入声明）的字段；被引用的文件要按 inputs 的 Schema 校验内容。
+PYTHON_INPUTS_FILE_FIELD = "inputs_file"
 
 # kind 的取值对应的 Schema 文件。
 KIND_SCHEMA = {
@@ -60,6 +64,7 @@ KIND_SCHEMA = {
     "build-record": "build-record.schema.json",
     "verify-record": "verify-record.schema.json",
     "runtimes": "runtimes.schema.json",
+    "inputs": "common/inputs.schema.json",
 }
 
 # 构建脚本和测试脚本里不得写死的本机路径前缀。
@@ -1954,13 +1959,19 @@ def check_port(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     version_dir = where.file_path.parent if where.file_path is not None else None
     eco = _as_dict(doc.get("ecosystem"))
     if version_dir is not None and ecosystem == "python":
-        # 只针对 Python：它的扩展里有两个字段引用版本目录内的文件，被引用的文件必须存在。
+        # 只针对 Python：它的扩展里有几个字段引用版本目录内的文件，被引用的文件必须存在。
         for pointer, key in PYTHON_BUILD_FILE_FIELDS:
             rel = eco.get(key)
             if isinstance(rel, str):
                 path = version_dir / rel
                 if not path.is_file() or version_dir.resolve() not in path.resolve().parents:
                     issues.append(error("script/missing", "文件不存在：%s" % rel, pointer))
+                elif key == PYTHON_INPUTS_FILE_FIELD:
+                    # 额外输入声明不仅要存在，内容也要按 kind = inputs 的 Schema 校验
+                    inputs, load_issues = load_json_file(path)
+                    issues.extend(load_issues)
+                    if isinstance(inputs, dict):
+                        issues.extend(validate_document(inputs, "inputs", ctx, Where(file_path=path)))
     if version_dir is not None:
         issues.extend(_check_hardcoded_paths(version_dir, ctx))
     issues.extend(_check_test_decl(_as_dict(doc.get("test")), ctx, version_dir))
@@ -2191,6 +2202,37 @@ def _reproducibility_issues(doc: Dict[str, Any], result: Dict[str, Any]) -> List
     return issues
 
 
+def check_inputs(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
+    issues: List[Issue] = []
+    resources = _as_dict(doc.get("resources"))
+    for i, step in enumerate(_as_list(doc.get("prepare"))):
+        step = _as_dict(step)
+        action = step.get("action")
+        if step.get("resource") not in resources:
+            issues.append(
+                error(
+                    "inputs/unknown-resource",
+                    "prepare 引用了没有登记的资源 %s" % _show(step.get("resource")),
+                    "/prepare/%d/resource" % i,
+                )
+            )
+            continue
+        if action not in ("copy", "extract"):
+            continue
+        kind = _as_dict(resources.get(step.get("resource"))).get("type")
+        expected = "file" if action == "copy" else "archive"
+        if kind is not None and kind != expected:
+            issues.append(
+                error(
+                    "inputs/type-mismatch",
+                    "%s 只能用于 %s 类型的资源，%s 是 %s 类型"
+                    % (action, expected, _show(step.get("resource")), kind),
+                    "/prepare/%d/resource" % i,
+                )
+            )
+    return issues
+
+
 def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
     identity = _as_dict(doc.get("identity"))
@@ -2334,6 +2376,7 @@ CHECKERS = {
     "build-record": check_build_record,
     "verify-record": check_verify_record,
     "runtimes": check_runtimes,
+    "inputs": check_inputs,
 }
 
 
@@ -2379,7 +2422,7 @@ def validate_document(doc: Dict[str, Any], kind: str, ctx: Context, where: Where
 
 def _validate_document(doc: Dict[str, Any], kind: str, ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
-    if kind in ("package", "port", "compat"):
+    if kind in ("package", "port", "compat", "inputs"):
         issues.extend(_check_placeholders(doc))
     if kind in ("build-record", "verify-record", "runtimes"):
         # 放在 Schema 校验之前：未登记的生态会被“不允许扩展字段”的规则拒绝，先说清楚真正的原因
