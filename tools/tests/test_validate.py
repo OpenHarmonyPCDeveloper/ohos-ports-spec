@@ -2670,10 +2670,19 @@ class TestReferenceAgreement(unittest.TestCase):
     两边都必须通过，也就是分歧只来自这个换行符。"""
 
     def setUp(self):
-        contents = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in sorted(SCHEMA_DIR.rglob("*.json"))}
+        # 以 schema/ 下的相对路径为键：有的文件种类（例如 inputs）的 Schema 在 common/ 子目录下，与 KIND_SCHEMA 的写法一致
+        contents = {
+            path.relative_to(SCHEMA_DIR).as_posix(): json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted(SCHEMA_DIR.rglob("*.json"))
+        }
         registry = Registry()
         for path in sorted(SCHEMA_DIR.rglob("*.json")):
-            registry = registry.with_resource(path.relative_to(SCHEMA_DIR).as_posix(), Resource.from_contents(contents[path.name]))
+            rel = path.relative_to(SCHEMA_DIR).as_posix()
+            resource = Resource.from_contents(contents[rel])
+            registry = registry.with_resource(rel, resource)
+            if rel != path.name:
+                # common/ 子目录下的文件作为根 Schema 校验时，它引用同目录文件写的是文件名，再按文件名登记一次
+                registry = registry.with_resource(path.name, resource)
         self.validators = {name: jsonschema.Draft202012Validator(schema, registry=registry) for name, schema in contents.items()}
         self.mine = V.SchemaRegistry(SCHEMA_DIR)
 

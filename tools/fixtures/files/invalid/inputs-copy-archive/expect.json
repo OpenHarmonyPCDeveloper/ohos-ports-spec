@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "inputs/type-mismatch",
+      "path": "/prepare/1/resource"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "input",
+  "resources": {
+    "zlib-src": {
+      "type": "archive",
+      "url": "https://example.invalid/files/zlib-1.2.13.tar.gz",
+      "sha256": "ecb60dff349efe1277f3ef8d5b765647df885b385b1c073310ef20033f22d88b"
+    },
+    "setup-config": {
+      "type": "file",
+      "url": "https://example.invalid/files/setup.cfg",
+      "sha256": "fa602a8a75dc9dcc92261bac5f533c2a85e34fcceaff63b3a3a81d9acde2fc52"
+    }
+  },
+  "prepare": [
+    {
+      "action": "fetch",
+      "resource": "setup-config"
+    },
+    {
+      "action": "copy",
+      "resource": "setup-config",
+      "target": "source",
+      "destination": "setup.cfg"
+    },
+    {
+      "action": "extract",
+      "resource": "zlib-src",
+      "target": "resources",
+      "destination": "zlib-1.2.13",
+      "strip_components": 1
+    }
+  ]
+}

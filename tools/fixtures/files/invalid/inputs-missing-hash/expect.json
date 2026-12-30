@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/required",
+      "path": "/resources/zlib-src"
+    }
+  ],
+  "warnings": []
+}

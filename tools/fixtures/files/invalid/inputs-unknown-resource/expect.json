@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "inputs/unknown-resource",
+      "path": "/prepare/0/resource"
+    }
+  ],
+  "warnings": []
+}

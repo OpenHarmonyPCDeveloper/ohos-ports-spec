@@ -211,6 +211,10 @@
           "description": "meson 交叉编译配置文件的路径，必须在 build/ 下。",
           "$ref": "#/$defs/build_path"
         },
+        "inputs_file": {
+          "description": "额外输入声明文件的路径，必须在 build/ 下，文件按 schema/common/inputs.schema.json（kind = inputs）校验。省略表示主源码之外没有其他输入，构建时不得获取 source 之外的任何网络输入。",
+          "$ref": "#/$defs/build_path"
+        },
         "abi": {
           "type": "string",
           "enum": [
@@ -374,7 +378,7 @@
           ]
         },
         "signature": {
-          "description": "产物的 detached 签名或 sigstore 捆绑包的地址；没有签名时为 null。",
+          "description": "产物的 detached 签名或 sigstore 捆绑包的地址；没有签名时为 null。签名进入产物本身（见 signing）时也是 null，因为没有独立的签名文件。",
           "anyOf": [
             {
               "type": "null"
@@ -383,6 +387,38 @@
               "$ref": "../common/basics.schema.json#/$defs/url"
             }
           ]
+        },
+        "signing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "before_sign_sha256",
+            "elf_checked_after_sign"
+          ],
+          "description": "签名进入产物本身时的证据。省略时 artifact.sha256 是未签名的构建产物，签名只通过 signature 的地址引用；写了 signing 时 artifact.sha256 是签名后的 wheel，signature 必须是 null。",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "in-place-elf"
+              ],
+              "description": "in-place-elf：对 wheel 内每个 ELF 成员就地签名，并重写 RECORD 中对应的摘要和大小。"
+            },
+            "before_sign_sha256": {
+              "description": "签名之前 wheel 的 sha256。它只由构建输入决定，核对构建的可复现性时以它为准。",
+              "$ref": "../common/basics.schema.json#/$defs/sha256"
+            },
+            "elf_checked_after_sign": {
+              "type": "boolean",
+              "description": "签名后是否对每个 ELF 成员重新做了签名前的检查（依赖库、链接方式等）。签名会改写每个 ELF，所以要重新检查。"
+            },
+            "signer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "签名工具和方式的说明，例如 SDK 自签；不写证书内容。"
+            }
+          }
         }
       }
     },
@@ -396,6 +432,10 @@
       ],
       "description": "构建记录的 audit 对象：Python 生态对产物的检查结果。",
       "properties": {
+        "machine_ok": {
+          "type": "boolean",
+          "description": "全部 ELF 成员的位数、字节序和架构是否与 platform_tag 一致；没有 ELF 成员时为 true。"
+        },
         "platform_tag_ok": {
           "type": "boolean",
           "description": "wheel 的平台标签是否正确（应当是 ohos_aarch64）。"

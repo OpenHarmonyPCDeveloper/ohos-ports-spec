@@ -1,0 +1,11 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "inputs/type-mismatch",
+      "file": "packages/m/moonkite-fib/1.2.0/port.json",
+      "path": "/prepare/1/resource"
+    }
+  ],
+  "warnings": []
+}

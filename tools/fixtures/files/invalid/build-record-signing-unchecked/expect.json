@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [
+    {
+      "code": "artifact/signing-unchecked",
+      "path": "/artifact/signing/elf_checked_after_sign"
+    }
+  ]
+}

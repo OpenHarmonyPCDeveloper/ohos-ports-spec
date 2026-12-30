@@ -9,7 +9,7 @@
 
 OHPCD 社区为鸿蒙 PC 建设各语言三方库的适配仓库，第一个是 Python 的 ohos-pypi-ports，后续还有 Rust、Go、C/C++。这些仓库使用同一套元数据格式，本仓库是这套规范的来源：
 
-- 规定六种元数据文件的格式（JSON Schema，draft 2020-12）、目录的组织方式，以及适配流程要遵守的规则；
+- 规定七种元数据文件的格式（JSON Schema，draft 2020-12）、目录的组织方式，以及适配流程要遵守的规则；
 - 提供校验工具 `tools/validate`，检查一个适配仓库是否符合规范；
 - 提供分类工具 `tools/classify`，按分类词表重现 package.json 的分类并推导四个维度；
 - 只定义规范和格式，**不包含任何生态的具体构建方法**，也没有任务单（task）的格式；
@@ -23,6 +23,7 @@ OHPCD 社区为鸿蒙 PC 建设各语言三方库的适配仓库，第一个是 
 | 构建记录 | `build-record` | 一次构建的结果，由 CI 生成 |
 | 验证记录 | `verify-record` | 一次验证的结果，由 CI 生成 |
 | 运行时登记文件 | `runtimes` | 可用的运行时和工具链 |
+| 额外输入声明 | `inputs` | 主源码之外、构建前要固定并组装的输入，放在版本目录的 build/ 下 |
 
 对外发布的状态有两种，对所有生态通用：`adapted`（已适配，对应 port.json 和构建记录）和 `compatible`（已验证兼容，对应 compat.json 和验证记录）。状态不写在文件里，由使用方根据记录推导，规则见[流程规则](docs/流程规则.md)。
 
@@ -50,7 +51,8 @@ ohos-ports-spec/
 │   │   ├── basics.schema.json  哈希、时间、地址、矩阵、迁移、when 等
 │   │   ├── patch.schema.json
 │   │   ├── requirements.schema.json
-│   │   └── test.schema.json
+│   │   ├── test.schema.json
+│   │   └── inputs.schema.json  额外输入声明
 │   ├── package.schema.json   软件级元数据
 │   ├── port.schema.json      需要适配的包
 │   ├── compat.schema.json    验证兼容的包
@@ -117,7 +119,7 @@ python3 tools/validate builders/runtimes.json                # 运行时登记�
 ### 检查什么
 
 1. **JSON 本身**：必须是严格 JSON（RFC 8259）、UTF-8 编码，没有重复的键、注释、尾逗号和 BOM。违反时报告错误 `json/syntax`、`json/encoding`、`json/duplicate-key`、`json/bom`。排版与约定不一致是警告：`format/layout`（不是两个空格缩进，或者把非 ASCII 字符写成了转义）、`format/eof-newline`（文件末尾不是恰好一个换行）、`format/line-ending`（换行符不是 LF）。
-2. **按 Schema 校验**：六种文件各自对照 `schema/` 下的 Schema，包括生态扩展部分，问题代码是 `schema/<关键字>`。没有通过 Schema 校验时不做交叉检查，并给出警告 `cross/skipped`。
+2. **按 Schema 校验**：七种文件各自对照 `schema/` 下的 Schema，包括生态扩展部分，问题代码是 `schema/<关键字>`。没有通过 Schema 校验时不做交叉检查，并给出警告 `cross/skipped`。
 3. **交叉检查**：目录名与文件里的包名、版本是否一致，包目录下有没有 package.json，版本目录里 port.json 和 compat.json 是否只有一个，补丁文件是否存在、sha256 是否一致、编号是否连续，`when` 表达式是否合法、是否在构建矩阵上成立，分类和各维度的取值是否在分类词表里，`category_source` 是 `auto` 的包是否具备重现分类的依据（`upstream` 里的 `keywords`、`requires`），一级分类和二级主题是否与按分类词表的规则重现的结果一致，构建记录快照记的词表版本是否与当前词表一致，脚本里有没有写死的本机路径，记录的 `record_id` 是否正确等。完整的清单见[目录规范](docs/目录规范.md)和[流程规则](docs/流程规则.md)末尾的表。
 4. **其他**：模板里没有替换的占位符（`template/placeholder`，错误）；路径不存在（`io/not-found`）或读取失败（`io/read`）；给出的目录里没有可校验的内容（`target/unknown`、`repo/no-packages`）。
 

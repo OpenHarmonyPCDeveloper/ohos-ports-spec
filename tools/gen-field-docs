@@ -439,6 +439,7 @@ SECTIONS = [
     ("build-record.schema.json", "构建记录（build-record）", "build-record"),
     ("verify-record.schema.json", "验证记录（verify-record）", "verify-record"),
     ("runtimes.schema.json", "运行时登记文件（runtimes.json）", "runtimes"),
+    ("common/inputs.schema.json", "额外输入声明（inputs）", "inputs"),
 ]
 
 

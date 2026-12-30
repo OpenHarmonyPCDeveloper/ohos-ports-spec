@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "record/time-order",
+      "path": "/result/reproducibility/builds/0/finished_at"
+    }
+  ],
+  "warnings": []
+}

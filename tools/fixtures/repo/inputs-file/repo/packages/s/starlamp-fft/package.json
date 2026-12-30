@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "kind": "package",
+  "name": "starlamp-fft",
+  "category": "data-science",
+  "category_source": "manual",
+  "topics": [
+    "signal-processing"
+  ],
+  "role": [
+    "library"
+  ],
+  "interface": [
+    "library"
+  ],
+  "audience": [
+    "Science/Research"
+  ],
+  "languages": [
+    "c",
+    "cython",
+    "python"
+  ],
+  "keywords": [
+    "fft"
+  ],
+  "taxonomy_version": 1,
+  "maintainers": [],
+  "notes": "上游的分类器只写了 Scientific/Engineering，按内容人工归到数据科学与计算。",
+  "upstream": {
+    "registry_url": "https://example.invalid/pypi/starlamp-fft/",
+    "homepage": null,
+    "source_repo": "https://example.invalid/git/starlamp-fft.git",
+    "summary": "虚构的快速傅里叶变换库。",
+    "license": "BSD-3-Clause",
+    "classifiers": [
+      "Topic :: Scientific/Engineering"
+    ],
+    "keywords": [],
+    "requires": [],
+    "harvested_at": "2026-12-20T08:00:00Z"
+  }
+}

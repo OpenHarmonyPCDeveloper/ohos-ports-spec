@@ -415,6 +415,10 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "依赖版本。"
+              },
+              "sha256": {
+                "description": "安装时实际使用的依赖制品的 sha256；按哈希从缓存安装时填写。",
+                "$ref": "common/basics.schema.json#/$defs/sha256"
               }
             }
           }
@@ -438,6 +442,37 @@
         "finished_at": {
           "description": "构建结束的时间。",
           "$ref": "common/basics.schema.json#/$defs/date-time"
+        },
+        "build_files": {
+          "type": "array",
+          "description": "构建时实际读取的 build/ 下文件及其 sha256。port.json 用生态定义的构建脚本字段引用的文件都必须在这里。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "sha256"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^build/(?![./])(?!.*(?:^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$",
+                "description": "文件在版本目录内的路径，以 build/ 开头，与 port.json 里引用的写法相同。"
+              },
+              "sha256": {
+                "description": "文件的 sha256。",
+                "$ref": "common/basics.schema.json#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "build_mode": {
+          "type": "string",
+          "enum": [
+            "native",
+            "cross"
+          ],
+          "description": "构建方式。native：构建机器本身运行在 runtime 所指的运行时上；cross：在其他机器上为 runtime 所指的运行时构建。省略表示没有记录。它不参与 record_id 的计算。"
         }
       }
     },
@@ -472,6 +507,80 @@
               "$ref": "common/basics.schema.json#/$defs/failure"
             }
           ]
+        },
+        "reproducibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input_fingerprint",
+            "builds",
+            "final_identical",
+            "pre_sign_identical"
+          ],
+          "description": "同一输入下多次独立构建的比较证据；只在构建成功时填写。省略表示没有做这项检查，使用方不得据此假定产物可复现。它不改变发布状态的推导，是否要求产物可复现由使用方决定。",
+          "properties": {
+            "input_fingerprint": {
+              "description": "锁定输入集合的 sha256，拼接规则见 docs/流程规则.md；用本记录的 provenance 和 patches_applied 必须能重算出同一个值。",
+              "$ref": "common/basics.schema.json#/$defs/sha256"
+            },
+            "builds": {
+              "type": "array",
+              "minItems": 2,
+              "description": "参与比较的各次独立构建，按时间先后排列；最后一项就是本记录的 artifact。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "final_sha256",
+                  "size",
+                  "started_at",
+                  "finished_at"
+                ],
+                "properties": {
+                  "final_sha256": {
+                    "description": "这次构建的最终件的 sha256；有签名阶段时是签名后的。",
+                    "$ref": "common/basics.schema.json#/$defs/sha256"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "最终件的大小，单位字节。"
+                  },
+                  "before_sign_sha256": {
+                    "description": "签名阶段之前产物的 sha256；没有签名阶段时为 null。",
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "common/basics.schema.json#/$defs/sha256"
+                      }
+                    ]
+                  },
+                  "started_at": {
+                    "description": "这次构建开始的时间。",
+                    "$ref": "common/basics.schema.json#/$defs/date-time"
+                  },
+                  "finished_at": {
+                    "description": "这次构建结束的时间。",
+                    "$ref": "common/basics.schema.json#/$defs/date-time"
+                  },
+                  "workflow_run": {
+                    "description": "产生这次构建的流水线运行，用来审计各次构建确实相互独立。",
+                    "$ref": "common/basics.schema.json#/$defs/workflow-run"
+                  }
+                }
+              }
+            },
+            "final_identical": {
+              "type": "boolean",
+              "description": "各次构建的最终件逐字节比较是否全部一致。"
+            },
+            "pre_sign_identical": {
+              "type": "boolean",
+              "description": "各次构建签名前的产物逐字节比较是否全部一致；没有签名阶段时与 final_identical 相同。"
+            }
+          }
         }
       }
     }
