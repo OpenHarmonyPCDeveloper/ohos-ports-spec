@@ -2095,6 +2095,102 @@ def _unknown_ecosystem_issues(name: Any, pointer: str, ctx: Context) -> List[Iss
     return []
 
 
+def input_fingerprint(doc: Dict[str, Any]) -> str:
+    """按 docs/流程规则.md 的规则，用构建记录里登记的输入重算 input_fingerprint。
+
+    各行为“键=值”，按固定顺序用一个换行符连接，UTF-8 编码，末尾不加换行，取 sha256。取值都不能含换行符。"""
+    provenance = _as_dict(doc.get("provenance"))
+    source = _as_dict(provenance.get("source"))
+    lines = ["source.url=%s" % source.get("url", "")]
+    if source.get("type") == "git":
+        lines.append("source.commit=%s" % source.get("commit", ""))
+    else:
+        lines.append("source.sha256=%s" % source.get("sha256", ""))
+    lines.append("port_sha256=%s" % provenance.get("port_sha256", ""))
+    for item in _as_list(doc.get("patches_applied")):
+        patch = _as_dict(item)
+        lines.append("patch=%s:%s" % (patch.get("file", ""), patch.get("sha256", "")))
+    build_files = sorted((_as_dict(item) for item in _as_list(provenance.get("build_files"))), key=lambda f: str(f.get("file")))
+    for item in build_files:
+        lines.append("build_file=%s:%s" % (item.get("file", ""), item.get("sha256", "")))
+    runtime = _as_dict(doc.get("runtime"))
+    lines.append("runtime=%s" % runtime.get("key", ""))
+    lines.append("runtime_artifact=%s" % runtime.get("artifact_sha256", ""))
+    for item in sorted((_as_dict(t) for t in _as_list(provenance.get("toolchain"))), key=lambda t: str(t.get("name"))):
+        lines.append("toolchain=%s:%s" % (item.get("name", ""), item.get("version", "")))
+    for item in sorted((_as_dict(d) for d in _as_list(provenance.get("dependencies"))), key=lambda d: str(d.get("name"))):
+        line = "dependency=%s:%s" % (item.get("name", ""), item.get("version", ""))
+        if isinstance(item.get("sha256"), str):
+            line += ":" + item["sha256"]
+        lines.append(line)
+    lines.append("builder_version=%s" % provenance.get("builder_version", ""))
+    parameters = provenance.get("build_parameters")
+    lines.append(
+        "build_parameters=%s"
+        % json.dumps(parameters if parameters is not None else {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    )
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def _reproducibility_issues(doc: Dict[str, Any], result: Dict[str, Any]) -> List[Issue]:
+    issues: List[Issue] = []
+    repro = _as_dict(result.get("reproducibility"))
+    if not repro:
+        return []
+    base = "/result/reproducibility"
+    if result.get("build") == "failed":
+        issues.append(error("result/reproducibility", "构建失败的记录不能带 reproducibility", base))
+        return issues
+    if repro.get("input_fingerprint") != input_fingerprint(doc):
+        issues.append(
+            error(
+                "record/input-fingerprint",
+                "input_fingerprint 与按 provenance 和 patches_applied 重算的结果不一致，重算的结果是 %s" % input_fingerprint(doc),
+                base + "/input_fingerprint",
+            )
+        )
+    builds = [_as_dict(b) for b in _as_list(repro.get("builds"))]
+    artifact = _as_dict(doc.get("artifact"))
+    if isinstance(artifact.get("sha256"), str) and builds and builds[-1].get("final_sha256") != artifact.get("sha256"):
+        issues.append(
+            error(
+                "record/reproducibility-artifact",
+                "builds 的最后一项是本记录的构建，它的 final_sha256 应与 artifact.sha256 相同",
+                base + "/builds",
+            )
+        )
+    for i, build in enumerate(builds):
+        issues.extend(_time_order_issues(build, "started_at", "finished_at", "%s/builds/%d" % (base, i)))
+    runs = [(_as_dict(b.get("workflow_run")).get("run_id"), _as_dict(b.get("workflow_run")).get("run_attempt")) for b in builds]
+    if len(runs) >= 2 and len(set(runs)) == 1 and None not in runs[0]:
+        issues.append(
+            warning(
+                "record/reproducibility-same-run",
+                "各次构建的 workflow_run 相同，它们可能不是相互独立的构建",
+                base + "/builds",
+            )
+        )
+    finals = {(b.get("final_sha256"), b.get("size")) for b in builds}
+    if repro.get("final_identical") is True and len(finals) > 1:
+        issues.append(
+            error(
+                "result/reproducibility",
+                "final_identical 是 true，但各次构建的 final_sha256 或 size 不全相同",
+                base + "/final_identical",
+            )
+        )
+    before = {b.get("before_sign_sha256") for b in builds if b.get("before_sign_sha256") is not None}
+    if repro.get("pre_sign_identical") is True and len(before) > 1:
+        issues.append(
+            error(
+                "result/reproducibility-pre-sign",
+                "pre_sign_identical 是 true，但各次构建的 before_sign_sha256 不全相同",
+                base + "/pre_sign_identical",
+            )
+        )
+    return issues
+
+
 def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[Issue]:
     issues: List[Issue] = []
     identity = _as_dict(doc.get("identity"))
@@ -2133,6 +2229,27 @@ def check_build_record(doc: Dict[str, Any], ctx: Context, where: Where) -> List[
                 )
     test = _as_dict(result.get("test"))
     issues.extend(_test_result_issues(test, "/result/test"))
+    issues.extend(_reproducibility_issues(doc, result))
+    artifact = _as_dict(doc.get("artifact"))
+    signing = _as_dict(artifact.get("signing"))
+    if signing:
+        # 签名进入产物本身时没有独立的签名文件，artifact.signature 必须是 null
+        if artifact.get("signature") is not None:
+            issues.append(
+                error(
+                    "artifact/signing-conflict",
+                    "artifact.signing 表示签名进入产物本身，这时 artifact.signature 必须是 null",
+                    "/artifact/signature",
+                )
+            )
+        if signing.get("elf_checked_after_sign") is False:
+            issues.append(
+                warning(
+                    "artifact/signing-unchecked",
+                    "签名改写了每个 ELF 成员，但没有在签名后重新检查，audit 的结果不能代表签名后的产物",
+                    "/artifact/signing/elf_checked_after_sign",
+                )
+            )
     if result.get("build") == "failed" and test.get("verdict") not in ("not_run", "fail"):
         issues.append(
             warning(

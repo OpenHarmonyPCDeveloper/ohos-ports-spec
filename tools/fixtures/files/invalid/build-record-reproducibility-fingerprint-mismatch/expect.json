@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "record/input-fingerprint",
+      "path": "/result/reproducibility/input_fingerprint"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "kind": "build-record",
+  "record_id": "44d1670e8c218d369be8a9e6343fab2c10470c7c60b3bc31363abcf60a9d93b0",
+  "identity": {
+    "ecosystem": "python",
+    "name": "moonkite-fib",
+    "version": "1.2.0",
+    "runtime": "python-3.12"
+  },
+  "runtime": {
+    "key": "python-3.12",
+    "name": "python",
+    "version": "3.12.15",
+    "abi_tag": "cp312",
+    "abi_generation": 1,
+    "kernel": "1.13.0",
+    "api_level": 26,
+    "arch": "aarch64",
+    "artifact_sha256": "8d0c56c4b7a676ecbc6b3866630533d49837ebcd1c442f95228f25a8164f503a"
+  },
+  "artifact": {
+    "filename": "moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl",
+    "sha256": "3aa0af2fae28107343609247544307565d48b4f55485721091f5f4b291f75aec",
+    "size": 20480,
+    "url": "https://example.invalid/pypi/moonkite-fib/moonkite_fib-1.2.0-cp312-cp312-ohos_aarch64.whl",
+    "published_at": "2026-12-26T01:02:03Z",
+    "signature": null,
+    "signing": {
+      "kind": "in-place-elf",
+      "before_sign_sha256": "3bcd77a0a1e0fc170cb99bda1d64de1ecde27b753e231720e355a803a79cb2e4",
+      "elf_checked_after_sign": true,
+      "signer": "SDK 自签"
+    }
+  },
+  "patches_applied": [
+    {
+      "file": "patches/0001-detect-ohos-platform.patch",
+      "sha256": "abb8cdee0036590f56d3a48dc22ed7297d55f3fee75357e307a48f8211102356"
+    },
+    {
+      "file": "patches/0002-bound-cache-on-312.patch",
+      "sha256": "5955e3b59944a14f915eab26c27f40a2d1402951aa2d34718b643e055ea10956"
+    }
+  ],
+  "patches_skipped": [],
+  "provenance": {
+    "repo": "example-owner/example-pypi-ports",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "path": "packages/m/moonkite-fib/1.2.0/port.json",
+    "port_sha256": "a1e4e2c2e6868b5aa431fe9d6070f272ac5a5ae16654689ffd59ddd4b12fd402",
+    "source": {
+      "type": "sdist",
+      "url": "https://example.invalid/files/moonkite_fib-1.2.0.tar.gz",
+      "sha256": "d42e4a9bf20c8d02089f007f187f5dd2bfda59b32a8885fba225f9ff3dc9ba2a"
+    },
+    "toolchain": [
+      {
+        "name": "clang",
+        "version": "15.0.4"
+      },
+      {
+        "name": "setuptools",
+        "version": "69.5.1"
+      }
+    ],
+    "dependencies": [
+      {
+        "name": "wheel",
+        "version": "0.43.0"
+      }
+    ],
+    "builder_version": "0.3.0",
+    "build_parameters": {
+      "jobs": "4",
+      "profile": "release"
+    },
+    "workflow_run": {
+      "run_id": "1234567890",
+      "run_attempt": 1,
+      "url": "https://example.invalid/actions/runs/1234567890"
+    },
+    "started_at": "2026-12-26T01:00:00Z",
+    "finished_at": "2026-12-26T01:02:03Z"
+  },
+  "result": {
+    "build": "success",
+    "test": {
+      "verdict": "pass",
+      "passed": 12,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_sec": 4.5,
+      "log_url": "https://example.invalid/logs/abc123",
+      "known_failures_hit": []
+    },
+    "failure": null,
+    "reproducibility": {
+      "input_fingerprint": "0c2978a015193273e4a4418b5ae55cd50d952617e2e4651645dac6c3f9c7dfe0",
+      "builds": [
+        {
+          "final_sha256": "3aa0af2fae28107343609247544307565d48b4f55485721091f5f4b291f75aec",
+          "size": 20480,
+          "before_sign_sha256": "3bcd77a0a1e0fc170cb99bda1d64de1ecde27b753e231720e355a803a79cb2e4",
+          "started_at": "2026-12-26T01:00:00Z",
+          "finished_at": "2026-12-26T01:05:00Z",
+          "workflow_run": {
+            "run_id": "1234567890",
+            "run_attempt": 1,
+            "url": "https://example.invalid/actions/runs/1234567890"
+          }
+        },
+        {
+          "final_sha256": "05b2aae756f20a4fdd567cbcc5e69a4ff51c212abb659210d49102b7f337857c",
+          "size": 20480,
+          "before_sign_sha256": "3bcd77a0a1e0fc170cb99bda1d64de1ecde27b753e231720e355a803a79cb2e4",
+          "started_at": "2026-12-26T01:00:00Z",
+          "finished_at": "2026-12-26T01:05:00Z",
+          "workflow_run": {
+            "run_id": "1234567891",
+            "run_attempt": 1,
+            "url": "https://example.invalid/actions/runs/1234567891"
+          }
+        }
+      ],
+      "final_identical": true,
+      "pre_sign_identical": true
+    }
+  },
+  "metadata_snapshot": {
+    "category": "science-engineering",
+    "topics": [
+      "mathematics"
+    ],
+    "taxonomy_version": 1,
+    "license": "MIT",
+    "summary": "计算斐波那契数列的小库（虚构的示例）。",
+    "ecosystem": {
+      "name": "python",
+      "backend": "setuptools",
+      "config_settings": {
+        "--build-option": [
+          "--parallel"
+        ]
+      },
+      "env": {
+        "MOONKITE_MAX_TERMS": "256"
+      },
+      "env_overrides": [
+        {
+          "when": "runtime_version < \"3.13\"",
+          "env": {
+            "MOONKITE_LEGACY_API": "1"
+          }
+        }
+      ],
+      "abi": "cp"
+    }
+  },
+  "audit": {
+    "platform_tag_ok": true,
+    "needed_libs": [
+      "libc.so",
+      "libm.so"
+    ],
+    "search_path_ok": true,
+    "machine_ok": true
+  }
+}

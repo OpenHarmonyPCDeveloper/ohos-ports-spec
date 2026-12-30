@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "record/reproducibility-artifact",
+      "path": "/result/reproducibility/builds"
+    }
+  ],
+  "warnings": []
+}

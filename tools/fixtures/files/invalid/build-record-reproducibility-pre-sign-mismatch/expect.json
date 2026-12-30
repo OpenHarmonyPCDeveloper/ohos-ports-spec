@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "result/reproducibility-pre-sign",
+      "path": "/result/reproducibility/pre_sign_identical"
+    }
+  ],
+  "warnings": []
+}
