@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "code": "schema/pattern",
+      "path": "/provenance/dependencies/0/sha256"
+    }
+  ],
+  "warnings": []
+}

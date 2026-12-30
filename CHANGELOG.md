@@ -8,6 +8,9 @@
 
 ### Added
 
+- **构建记录的构建方式、`build/` 文件的来源记录和依赖制品的摘要** `provenance.build_mode`、`provenance.build_files[]`、`provenance.dependencies[].sha256`：均可选，由构建机器填写。`build_mode` 记录构建机器本身是否运行在 `runtime` 所指的运行时上（`native`）还是在其他机器上为它构建（`cross`），不参与 `record_id` 的计算；交叉构建的产物能否发布由各生态仓库决定，规范只记录事实。`build_files[]` 记录构建时实际读取的 `build/` 下文件及其 sha256，每项是 `file`（以 `build/` 开头的版本目录内路径）和 `sha256`；Python 生态的 port.json 用 `ecosystem.script`、`ecosystem.cross_file` 引用的文件都必须记在这里，缺少时报告 `provenance/build-files`，与 `patches_applied` 记录补丁的 sha256 同理。`dependencies[].sha256` 记录安装时实际使用的依赖制品的 sha256，按哈希从缓存安装时填写。旧标签的校验工具不认识这三个字段，用它检查含有它们的文件要加 `--lenient`。
+- **迁移来源的固定提交号** `migration.from_commit`：可选，写在 port.json 或 compat.json 的 `migration` 里，是该条目在旧仓库里所在提交的完整提交号（40 位 SHA-1 或 64 位 SHA-256），无法确定时省略。
+
 - **校验工具拒绝带本地后缀的版本目录名**：版本目录名含有生态定义的本地后缀起始字符时（Python 是 `+`，即 PEP 440 的本地版本段，写在 `schema/ecosystems/python.schema.json` 的 `x-local-version-separator`），报告错误 `version/local-suffix`，说明里指出目录名，并引用《目录规范》“版本目录”一节的规定（目录名里是上游版本号，不带本地后缀）。此前这样的目录名能通过校验；现在要去掉本地后缀才能通过。用 `--repo ROOT` 校验整个仓库、把版本目录或包目录作为路径参数时都检查；只校验单个文件时不检查目录名，与 `version/mismatch` 相同。生态 Schema 里没有写 `x-local-version-separator` 的生态不做这项检查。
 
 ### Changed

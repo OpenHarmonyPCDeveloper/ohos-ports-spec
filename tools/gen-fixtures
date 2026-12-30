@@ -370,6 +370,28 @@ def valid_files(fix: Path, base: SimpleNamespace) -> None:
     port_git["requirements"]["host"] = ["zlib/1.2.13"]
     wjson(valid / "port.git.json", port_git)
 
+    # 迁移来源写了固定提交号
+    port_migrated = copy.deepcopy(port_simple)
+    port_migrated["migration"] = {
+        "from_repo": "example-owner/old-ports",
+        "legacy_status": "built",
+        "legacy_path": "moonkite-fib",
+        "migrated_at": "2026-12-01",
+        "from_commit": COMMIT,
+    }
+    wjson(valid / "port.migrated.json", port_migrated)
+
+    # 构建记录写明构建方式、被引用的 build/ 文件和依赖制品的 sha256
+    build_record_provenance = copy.deepcopy(build_record)
+    build_record_provenance["metadata_snapshot"]["ecosystem"]["script"] = "build/build.py"
+    provenance = build_record_provenance["provenance"]
+    provenance["build_mode"] = "native"
+    provenance["build_files"] = [{"file": "build/build.py", "sha256": h("build.py of moonkite-fib")}]
+    for dependency in provenance["dependencies"]:
+        dependency["sha256"] = h("wheel of " + dependency["name"])
+    build_record_provenance = fix_record_ids(build_record_provenance)
+    wjson(valid / "build-record.provenance.json", build_record_provenance)
+
     compat_sdist = copy.deepcopy(compat_simple)
     compat_sdist["source"]["artifacts"] = [{"filename": "moonkite_fib-1.1.0.tar.gz", "sha256": h("moonkite_fib-1.1.0.tar.gz")}]
     compat_sdist["ecosystem"]["install"] = "sdist"
@@ -1046,6 +1068,46 @@ def invalid_cases(fix: Path, base: SimpleNamespace) -> None:
         "runtimes-bad-artifact-hash",
         mut(runtimes, lambda d: d["runtimes"]["python-3.12"]["artifact"].update(sha256="nope")),
         errors=[("schema/pattern", "/runtimes/python-3.12/artifact/sha256")],
+    )
+
+    # ---- 构建方式、build/ 文件的来源记录、迁移来源的提交号 ----
+    case(
+        "build-record-build-mode-typo",
+        mut(build_record, lambda d: d["provenance"].update(build_mode="on-device")),
+        errors=[("schema/enum", "/provenance/build_mode")],
+    )
+    case(
+        "build-record-build-files-missing-script",
+        mut(
+            build_record,
+            lambda d: (
+                d["metadata_snapshot"]["ecosystem"].update(script="build/build.py"),
+                d["provenance"].update(build_files=[]),
+            ),
+        ),
+        errors=[("provenance/build-files", "/provenance/build_files")],
+    )
+    case(
+        "build-record-build-files-bad-path",
+        mut(build_record, lambda d: d["provenance"].update(build_files=[{"file": "tests/run.sh", "sha256": h("x")}])),
+        errors=[("schema/pattern", "/provenance/build_files/0/file")],
+    )
+    port_migrated_bad = mut(port_simple, lambda d: d.update(migration={
+        "from_repo": "example-owner/old-ports",
+        "legacy_status": "built",
+        "legacy_path": "moonkite-fib",
+        "migrated_at": "2026-12-01",
+        "from_commit": "main",
+    }))
+    case(
+        "port-migration-bad-commit",
+        port_migrated_bad,
+        errors=[("schema/pattern", "/migration/from_commit")],
+    )
+    case(
+        "build-record-dependency-bad-hash",
+        mut(build_record, lambda d: d["provenance"]["dependencies"][0].update(sha256="nope")),
+        errors=[("schema/pattern", "/provenance/dependencies/0/sha256")],
     )
 
     # ---- JSON 语法和排版 ----

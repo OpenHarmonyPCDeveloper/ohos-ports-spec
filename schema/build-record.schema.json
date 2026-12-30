@@ -415,6 +415,10 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "依赖版本。"
+              },
+              "sha256": {
+                "description": "安装时实际使用的依赖制品的 sha256；按哈希从缓存安装时填写。",
+                "$ref": "common/basics.schema.json#/$defs/sha256"
               }
             }
           }
@@ -438,6 +442,37 @@
         "finished_at": {
           "description": "构建结束的时间。",
           "$ref": "common/basics.schema.json#/$defs/date-time"
+        },
+        "build_files": {
+          "type": "array",
+          "description": "构建时实际读取的 build/ 下文件及其 sha256。port.json 用生态定义的构建脚本字段引用的文件都必须在这里。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "sha256"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^build/(?![./])(?!.*(?:^|/)\\.\\.?(/|$))[A-Za-z0-9._/-]+$",
+                "description": "文件在版本目录内的路径，以 build/ 开头，与 port.json 里引用的写法相同。"
+              },
+              "sha256": {
+                "description": "文件的 sha256。",
+                "$ref": "common/basics.schema.json#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "build_mode": {
+          "type": "string",
+          "enum": [
+            "native",
+            "cross"
+          ],
+          "description": "构建方式。native：构建机器本身运行在 runtime 所指的运行时上；cross：在其他机器上为 runtime 所指的运行时构建。省略表示没有记录。它不参与 record_id 的计算。"
         }
       }
     },
